@@ -1,0 +1,300 @@
+"""Pliki robocze: kopia oryginału + stan przeglądu, eksport zanonimizowanego pliku.
+
+Zasady (CLAUDE.md, „Pliki: oryginał, plik roboczy, eksport”):
+- oryginał tylko do odczytu, suma SHA-256 sprawdzana po eksporcie,
+- praca wyłącznie na kopii w katalogu roboczym, stan w stan.json,
+- eksport zawsze do nowego pliku, bez nadpisywania i nigdy w miejsce oryginału.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+import uuid
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from presidio_analyzer import AnalyzerEngine
+from presidio_anonymizer import AnonymizerEngine
+
+from app.documents.registry import handler_for
+from app.profiles.schemas import ProfileData
+from app.text import service as text_service
+from app.workspace import files
+from app.workspace.models import ExportInfo, SegmentState, WorkItem, WorkItemSummary, now
+
+STATE_FILE = "stan.json"
+COPY_STEM = "kopia"
+EXPORT_DIR = "eksport"
+
+
+class WorkspaceError(Exception):
+    def __init__(self, message: str, status: int = 400) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+class Workspace:
+    def __init__(self, root: Path, retention_hours: int = 24) -> None:
+        self.root = root
+        self.retention = timedelta(hours=retention_hours)
+        self.root.mkdir(parents=True, exist_ok=True)
+        self._locks: dict[str, threading.Lock] = {}
+        self._locks_guard = threading.Lock()
+
+    # --- ścieżki i stan -------------------------------------------------------------
+    def _dir(self, item_id: str) -> Path:
+        if not item_id.isalnum():
+            raise WorkspaceError("Niepoprawny identyfikator.", 404)
+        return self.root / item_id
+
+    def copy_path(self, item: WorkItem) -> Path:
+        return self._dir(item.id) / f"{COPY_STEM}{item.extension}"
+
+    def export_dir(self, item: WorkItem) -> Path:
+        return self._dir(item.id) / EXPORT_DIR
+
+    def lock(self, item_id: str) -> threading.Lock:
+        with self._locks_guard:
+            return self._locks.setdefault(item_id, threading.Lock())
+
+    def save(self, item: WorkItem) -> None:
+        item.updated_at = now()
+        path = self._dir(item.id) / STATE_FILE
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(item.model_dump_json(), encoding="utf-8")
+        os.replace(tmp, path)
+
+    def get(self, item_id: str, owner: str) -> WorkItem:
+        path = self._dir(item_id) / STATE_FILE
+        if not path.exists():
+            raise WorkspaceError(
+                "Nie znaleziono pliku roboczego (mógł zostać usunięty po czasie przechowywania).",
+                404,
+            )
+        item = WorkItem.model_validate(json.loads(path.read_text(encoding="utf-8")))
+        if item.owner != owner:
+            raise WorkspaceError("Nie znaleziono pliku roboczego.", 404)
+        return item
+
+    def summary(self, item: WorkItem) -> WorkItemSummary:
+        return WorkItemSummary.of(item, self.expires_at(item))
+
+    def expires_at(self, item: WorkItem) -> datetime:
+        return item.updated_at + self.retention
+
+    def list_items(self, owner: str) -> list[WorkItem]:
+        items = []
+        for state in self.root.glob(f"*/{STATE_FILE}"):
+            try:
+                item = WorkItem.model_validate(json.loads(state.read_text(encoding="utf-8")))
+            except (OSError, ValueError):
+                continue
+            if item.owner == owner:
+                items.append(item)
+        return sorted(items, key=lambda i: i.updated_at, reverse=True)
+
+    def delete(self, item_id: str, owner: str) -> None:
+        self.get(item_id, owner)
+        files.remove_tree(self._dir(item_id))
+
+    def cleanup_expired(self) -> int:
+        """Usuwa pliki robocze nieużywane dłużej niż czas przechowywania."""
+        removed = 0
+        limit = now() - self.retention
+        for state in self.root.glob(f"*/{STATE_FILE}"):
+            try:
+                item = WorkItem.model_validate(json.loads(state.read_text(encoding="utf-8")))
+            except (OSError, ValueError):
+                continue
+            if item.updated_at < limit:
+                files.remove_tree(state.parent)
+                removed += 1
+        for folder in self.root.iterdir():  # wyniki wsadowe (bez stan.json)
+            if folder.is_dir() and not (folder / STATE_FILE).exists():
+                modified = datetime.fromtimestamp(folder.stat().st_mtime, tz=limit.tzinfo)
+                if modified < limit:
+                    files.remove_tree(folder)
+                    removed += 1
+        return removed
+
+    # --- tworzenie ------------------------------------------------------------------
+    def _new_item(self, filename: str, owner: str, source_path: Path | None) -> WorkItem:
+        handler_for(filename)  # odrzuca nieobsługiwane formaty od razu
+        item_id = uuid.uuid4().hex
+        self._dir(item_id).mkdir(mode=0o700)
+        return WorkItem(
+            id=item_id,
+            owner=owner,
+            filename=Path(filename).name,
+            extension=Path(filename).suffix.lower(),
+            size=0,
+            sha256="",
+            source_path=str(source_path) if source_path else None,
+        )
+
+    def create_from_bytes(self, filename: str, data: bytes, owner: str) -> WorkItem:
+        item = self._new_item(filename, owner, None)
+        copy = self.copy_path(item)
+        with copy.open("xb") as f:
+            f.write(data)
+        files.make_read_only(copy)
+        return self._finish_create(item)
+
+    def create_from_path(self, source: Path, owner: str) -> WorkItem:
+        """Tryb stanowiskowy: oryginał z dysku użytkownika, czytany wyłącznie do odczytu."""
+        if not source.is_file():
+            raise WorkspaceError("Plik nie istnieje.", 404)
+        item = self._new_item(source.name, owner, source)
+        files.copy_read_only(source, self.copy_path(item))
+        if files.sha256_of(source) != files.sha256_of(self.copy_path(item)):
+            files.remove_tree(self._dir(item.id))
+            raise WorkspaceError("Plik zmienił się podczas kopiowania. Spróbuj ponownie.", 409)
+        return self._finish_create(item)
+
+    def _finish_create(self, item: WorkItem) -> WorkItem:
+        copy = self.copy_path(item)
+        item.size = copy.stat().st_size
+        item.sha256 = files.sha256_of(copy)
+        try:
+            segments = handler_for(copy).extract(copy)
+        except Exception as exc:
+            files.remove_tree(self._dir(item.id))
+            raise WorkspaceError(f"Nie udało się odczytać pliku: {exc}") from exc
+        item.segments = [SegmentState(id=s.id, location=s.location, text=s.text) for s in segments]
+        self.save(item)
+        return item
+
+    # --- analiza i przegląd ---------------------------------------------------------
+    def analyze(
+        self,
+        item_id: str,
+        owner: str,
+        analyzer: AnalyzerEngine,
+        profile: ProfileData,
+        profile_id: int | None,
+        progress: Callable[[int, int], None] | None = None,
+    ) -> WorkItem:
+        with self.lock(item_id):
+            item = self.get(item_id, owner)
+            item.status, item.profile_id, item.error = "analyzing", profile_id, None
+            self.save(item)
+        try:
+            total = len(item.segments)
+            for i, segment in enumerate(item.segments):
+                segment.detections = text_service.analyze(analyzer, segment.text, profile)
+                if progress:
+                    progress(i + 1, total)
+        except Exception as exc:
+            item.status, item.error = "error", str(exc)
+            with self.lock(item_id):
+                self.save(item)
+            raise
+        item.status = "review"
+        with self.lock(item_id):
+            self.save(item)
+        return item
+
+    def set_detections(
+        self, item_id: str, owner: str, segment_id: str, detections: list[text_service.Detection]
+    ) -> WorkItem:
+        with self.lock(item_id):
+            item = self.get(item_id, owner)
+            segment = next((s for s in item.segments if s.id == segment_id), None)
+            if segment is None:
+                raise WorkspaceError("Nie znaleziono fragmentu dokumentu.", 404)
+            for d in detections:
+                if d.end > len(segment.text) or d.start >= d.end:
+                    raise WorkspaceError("Zakres wykrycia wykracza poza fragment.", 422)
+                d.text = segment.text[d.start : d.end]
+            segment.detections = detections
+            self.save(item)
+            return item
+
+    # --- eksport --------------------------------------------------------------------
+    def export(
+        self,
+        item_id: str,
+        owner: str,
+        anonymizer: AnonymizerEngine,
+        profile: ProfileData,
+        encryption_key: str | None = None,
+        target_dir: Path | None = None,
+    ) -> tuple[WorkItem, ExportInfo, Path]:
+        item = self.get(item_id, owner)
+        copy = self.copy_path(item)
+        handler = handler_for(copy)
+
+        replacements: dict[str, str] = {}
+        protected: set[str] = set()
+        keep_types = {e for e, op in profile.operators.items() if op.type == "keep"}
+        default_keep = profile.default_operator.type == "keep"
+        for segment in item.segments:
+            if not segment.detections:
+                continue
+            try:
+                result = text_service.anonymize(
+                    anonymizer, segment.text, segment.detections, profile, encryption_key
+                )
+            except ValueError as exc:
+                raise WorkspaceError(str(exc), 422) from exc
+            replacements[segment.id] = result.text
+            for d in segment.detections:
+                kept = d.entity_type in keep_types or (
+                    default_keep and d.entity_type not in profile.operators
+                )
+                if not kept:
+                    protected.add(segment.text[d.start : d.end])
+
+        name = files.export_name(item.filename)
+        out_dir = self.export_dir(item)
+        out_dir.mkdir(exist_ok=True)
+        local = files.unique_path(out_dir, name)
+        handler.write(copy, local, replacements)
+
+        saved_to: Path | None = None
+        if target_dir is not None:
+            saved_to = self._copy_to_user_folder(item, local, target_dir, name)
+
+        # Weryfikacja: oryginał nietknięty, w eksporcie nie zostały wykryte wartości.
+        original_ok = files.sha256_of(copy) == item.sha256
+        if item.source_path and Path(item.source_path).exists():
+            original_ok = original_ok and files.sha256_of(Path(item.source_path)) == item.sha256
+        exported_text = handler.all_text(local)
+        leaked = sum(1 for value in protected if value.strip() and value in exported_text)
+
+        info = ExportInfo(
+            filename=local.name,
+            created_at=now(),
+            saved_to=str(saved_to) if saved_to else None,
+            original_unchanged=original_ok,
+            leaked_values=leaked,
+        )
+        with self.lock(item_id):
+            fresh = self.get(item_id, owner)
+            fresh.exports.append(info)
+            self.save(fresh)
+        return fresh, info, local
+
+    def _copy_to_user_folder(
+        self, item: WorkItem, local: Path, target_dir: Path, name: str
+    ) -> Path:
+        if not target_dir.is_dir():
+            raise WorkspaceError("Wybrany folder nie istnieje.", 422)
+        if files.same_or_inside(target_dir, self.root):
+            raise WorkspaceError("Nie można zapisać eksportu w katalogu roboczym aplikacji.", 422)
+        target = files.unique_path(target_dir, name)
+        if item.source_path and files.is_same_file(target, Path(item.source_path)):
+            raise WorkspaceError("Eksport nie może zastąpić oryginału.", 409)
+        with local.open("rb") as src, target.open("xb") as dst:  # „x”: nigdy nie nadpisuje
+            dst.write(src.read())
+        return target
+
+    def export_file(self, item_id: str, owner: str, filename: str) -> Path:
+        item = self.get(item_id, owner)
+        path = self.export_dir(item) / Path(filename).name
+        if not path.is_file():
+            raise WorkspaceError("Nie znaleziono pliku eksportu.", 404)
+        return path

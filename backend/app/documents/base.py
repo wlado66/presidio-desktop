@@ -1,0 +1,48 @@
+"""Wspólne typy obsługi dokumentów."""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from pathlib import Path
+
+
+class UnsupportedFormatError(ValueError):
+    """Format pliku nie jest obsługiwany."""
+
+
+@dataclass(frozen=True)
+class Segment:
+    """Fragment tekstu dokumentu analizowany osobno (akapit, komórka, nagłówek…).
+
+    id jest stabilny między odczytem a zapisem tego samego pliku.
+    location to opis dla użytkownika, np. „Akapit 3”, „Arkusz1!B7”, „Stopka”.
+    """
+
+    id: str
+    location: str
+    text: str
+
+
+class DocumentHandler(ABC):
+    """Odczyt segmentów i zapis kopii z podmienionym tekstem.
+
+    write() nigdy nie zmienia pliku źródłowego: czyta source, zapisuje target.
+    """
+
+    extensions: tuple[str, ...] = ()
+
+    @abstractmethod
+    def extract(self, source: Path) -> list[Segment]: ...
+
+    @abstractmethod
+    def write(self, source: Path, target: Path, replacements: dict[str, str]) -> None:
+        """Zapisuje do target dokument, w którym tekst segmentów z replacements jest podmieniony.
+
+        Dla formatów z formatowaniem (DOCX) wartości to pełny nowy tekst segmentu,
+        a handler sam rozkłada zmiany na fragmenty formatowania.
+        """
+
+    def all_text(self, path: Path) -> str:
+        """Cały tekst pliku (do weryfikacji eksportu). Domyślnie suma segmentów."""
+        return "\n".join(s.text for s in self.extract(path))

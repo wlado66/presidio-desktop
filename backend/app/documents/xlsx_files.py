@@ -1,0 +1,113 @@
+"""XLSX: komórki tekstowe i liczbowe (np. PESEL zapisany jako liczba), komentarze, nazwy arkuszy."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+import openpyxl
+from openpyxl.comments import Comment
+
+from app.documents.base import DocumentHandler, Segment
+
+_INVALID_TITLE = re.compile(r"[\[\]:*?/\\]")
+
+
+def _cell_text(value: Any) -> str | None:
+    if isinstance(value, str):
+        return None if value.startswith("=") else value  # formuły pomijamy
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    return None
+
+
+class XlsxHandler(DocumentHandler):
+    extensions = (".xlsx",)
+
+    def _segments(self, wb: Any) -> list[tuple[Segment, Any]]:
+        out: list[tuple[Segment, Any]] = []
+        for s_idx, ws in enumerate(wb.worksheets):
+            out.append(
+                (Segment(f"s{s_idx}:title", f"Nazwa arkusza {s_idx + 1}", ws.title), ("title", ws))
+            )
+            for row in ws.iter_rows():
+                for cell in row:
+                    text = _cell_text(cell.value)
+                    if text and text.strip():
+                        out.append(
+                            (
+                                Segment(
+                                    f"s{s_idx}:{cell.coordinate}",
+                                    f"{ws.title}!{cell.coordinate}",
+                                    text,
+                                ),
+                                ("cell", cell),
+                            )
+                        )
+                    if cell.comment is not None and cell.comment.text.strip():
+                        out.append(
+                            (
+                                Segment(
+                                    f"s{s_idx}:{cell.coordinate}:comment",
+                                    f"{ws.title}!{cell.coordinate} (komentarz)",
+                                    cell.comment.text,
+                                ),
+                                ("comment", cell),
+                            )
+                        )
+        return out
+
+    def extract(self, source: Path) -> list[Segment]:
+        wb = openpyxl.load_workbook(source)
+        return [seg for seg, _ in self._segments(wb)]
+
+    def write(self, source: Path, target: Path, replacements: dict[str, str]) -> None:
+        wb = openpyxl.load_workbook(source)
+        used_titles = {ws.title for ws in wb.worksheets}
+        for seg, (kind, obj) in self._segments(wb):
+            new = replacements.get(seg.id)
+            if new is None or new == seg.text:
+                continue
+            if kind == "cell":
+                obj.value = new
+            elif kind == "comment":
+                obj.comment = Comment(new, "Anonimizator")
+            else:
+                title = _INVALID_TITLE.sub("_", new)[:31] or "Arkusz"
+                base, n = title, 2
+                while title in used_titles - {obj.title}:
+                    suffix = f" ({n})"
+                    title = base[: 31 - len(suffix)] + suffix
+                    n += 1
+                used_titles.discard(obj.title)
+                obj.title = title
+                used_titles.add(title)
+        # Autorzy komentarzy i metadane skoroszytu.
+        for ws in wb.worksheets:
+            for row in ws.iter_rows():
+                for cell in row:
+                    if cell.comment is not None:
+                        cell.comment = Comment(cell.comment.text, "Anonimizator")
+        props = wb.properties
+        for name in (
+            "creator",
+            "lastModifiedBy",
+            "title",
+            "subject",
+            "description",
+            "keywords",
+            "category",
+            "identifier",
+            "contentStatus",
+            "version",
+        ):
+            setattr(props, name, None)
+        wb.save(target)
+
+    def all_text(self, path: Path) -> str:
+        wb = openpyxl.load_workbook(path)
+        texts = [seg.text for seg, _ in self._segments(wb)]
+        p = wb.properties
+        texts += [p.creator or "", p.lastModifiedBy or "", p.title or "", p.subject or ""]
+        return "\n".join(texts)

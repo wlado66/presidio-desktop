@@ -1,4 +1,5 @@
 import { Tooltip, makeStyles, tokens } from '@fluentui/react-components';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Detection } from '../api/client';
 import { entityColor, entityLabel } from '../entities';
@@ -23,6 +24,7 @@ const useStyles = makeStyles({
     border: 'none',
     font: 'inherit',
   },
+  compact: { minHeight: 'auto' },
   selected: { outline: `2px solid ${tokens.colorBrandStroke1}`, outlineOffset: '1px' },
 });
 
@@ -31,10 +33,36 @@ interface Props {
   detections: Detection[];
   selected: number | null;
   onSelect: (index: number) => void;
+  /** Zaznaczenie fragmentu myszą (pozycje znaków w text) – do ręcznego dodawania wykryć. */
+  onSelectText?: (start: number, end: number) => void;
+  /** Bez minimalnej wysokości (krótkie fragmenty dokumentu). */
+  compact?: boolean;
+}
+
+function selectionOffsets(container: HTMLElement): [number, number] | null {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
+  const range = sel.getRangeAt(0);
+  if (!container.contains(range.startContainer) || !container.contains(range.endContainer)) {
+    return null;
+  }
+  const before = document.createRange();
+  before.selectNodeContents(container);
+  before.setEnd(range.startContainer, range.startOffset);
+  const start = before.toString().length;
+  return [start, start + range.toString().length];
 }
 
 /** Tekst z kolorowo zaznaczonymi wykryciami. Nakładające się wykrycia: wygrywa pierwsze. */
-export function HighlightedText({ text, detections, selected, onSelect }: Props) {
+export function HighlightedText({
+  text,
+  detections,
+  selected,
+  onSelect,
+  onSelectText,
+  compact,
+}: Props) {
+  const boxRef = useRef<HTMLDivElement>(null);
   const styles = useStyles();
   const { t } = useTranslation();
   const ordered = detections
@@ -68,5 +96,17 @@ export function HighlightedText({ text, detections, selected, onSelect }: Props)
     pos = d.end;
   }
   if (pos < text.length) parts.push(text.slice(pos));
-  return <div className={styles.box}>{parts}</div>;
+  return (
+    <div
+      ref={boxRef}
+      className={compact ? `${styles.box} ${styles.compact}` : styles.box}
+      onMouseUp={() => {
+        if (!onSelectText || !boxRef.current) return;
+        const offsets = selectionOffsets(boxRef.current);
+        if (offsets && offsets[1] > offsets[0]) onSelectText(offsets[0], offsets[1]);
+      }}
+    >
+      {parts}
+    </div>
+  );
 }

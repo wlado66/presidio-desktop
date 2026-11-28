@@ -21,7 +21,7 @@ analyzer, anonymizer, image-redactor, structured. Dwa tryby z jednego instalator
 ## Stos technologiczny (nie zmieniaj bez pytania)
 - Python 3.12, `uv` do zależności, FastAPI + uvicorn, Pydantic v2.
 - Presidio jako biblioteki w procesie (`presidio-analyzer`, `presidio-anonymizer`, `presidio-image-redactor`, `presidio-structured`). Bez Dockera.
-- Kolejka zadań: własna, na `concurrent.futures.ProcessPoolExecutor` + stan w SQLite. Bez Redis/Celery.
+- Kolejka zadań: własna, stan w SQLite (tabela `jobs`), bez Redis/Celery. Tryb stanowisko: wątki w procesie (`backend/app/jobs/queue.py`, jeden silnik na proces). Tryb serwer (etap 6): `concurrent.futures.ProcessPoolExecutor` z silnikiem w każdym procesie roboczym.
 - Baza: SQLite przez SQLAlchemy 2 + Alembic. Nigdy nie zapisuj treści dokumentów ani wykrytych wartości PII w bazie ani w logach.
 - Frontend: React 18 + TypeScript + Vite + Fluent UI v9 (`@fluentui/react-components`), tryb jasny/ciemny wg systemu, i18n (`react-i18next`), domyślnie PL, EN do wyboru przez użytkownika (zapamiętane w profilu).
 - Dokumenty: `python-docx`, `openpyxl`, `pdfplumber` (odczyt), `pikepdf` (składanie PDF), `extract-msg`/`email` dla .msg/.eml.
@@ -58,7 +58,7 @@ docs/               instrukcja użytkownika (PL)
 - Dziennik audytu: użytkownik, czas, nazwa pliku, typ operacji, liczby encji wg typu. Bez wartości.
 - Ostrzeżenie w UI: automatyczne wykrywanie nie gwarantuje znalezienia wszystkich danych; zawsze ekran przeglądu przed eksportem.
 - Wszystkie teksty UI przez i18n, żadnych napisów na sztywno.
-- Przed każdym commitem: `uv run ruff check && uv run mypy backend && uv run pytest` oraz `npm run lint && npm test` w `frontend/`.
+- Przed każdym commitem: `uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest` oraz `npm run lint && npm test` w `frontend/`.
 - Pytaj przed: zmianą stosu, dodaniem zależności z licencją copyleft, wysłaniem danych do jakiejkolwiek usługi zewnętrznej.
 
 ## Polskie rozpoznawacze (backend/app/recognizers/pl/)
@@ -73,6 +73,23 @@ Dotyczy wszystkich etapów z plikami (dokumenty, PDF, obrazy, tabele, wsadowo).
 - **Eksport.** Zanonimizowany wynik to zawsze nowy plik w folderze wybranym przez użytkownika, z nazwą `<nazwa>_zanonimizowany.<rozszerzenie>`. Nigdy nie nadpisuj istniejącego pliku (dodaj ` (2)`, ` (3)`…) i odmów zapisu pod ścieżką oryginału. Eksport ma usunięte metadane. Opcjonalnie raport CSV obok (typy i liczby wykryć, bez wartości).
 - **Wsadowo:** te same zasady, wyniki do osobnego folderu wyjściowego, który nie może być folderem źródłowym ani jego podfolderem.
 - W UI pokazuj trzy pozycje wprost: „Oryginał (bez zmian)”, „Plik roboczy”, „Eksport”.
+
+## Wymagania z 28.11.2026 (cz. 2): pliki ZIPX z Legislatora, przypis UDIP
+### Pliki .zipx z Legislatora (etap 3b)
+- Aplikacja przyjmuje archiwa `.zipx` eksportowane z Legislatora (pojedynczo i wsadowo). Rozpakowanie lokalne, bez zapisu poza katalogiem roboczym; ochrona przed zip-slip (ścieżki absolutne, `..`), bombami (limit rozmiaru po rozpakowaniu i liczby plików) i archiwami zagnieżdżonymi.
+- Każdy obsługiwany plik w archiwum jest anonimizowany jak zwykły dokument; pliki nieobsługiwane są wymienione w raporcie (nie kopiujemy ich bez anonimizacji). Eksport: `<nazwa>_zanonimizowany.zipx` z zachowaną strukturą folderów i nazwami plików (nazwy też sprawdzane pod kątem PII).
+- `zipfile` obsługuje deflate/bzip2/LZMA; Deflate64, PPMd i zstd wymagają dodatkowych bibliotek. **Przed implementacją ustal na przykładowym pliku od właściciela, jakie metody kompresji i jaka zawartość (DOCX, PDF, XML aktu?) są w tych archiwach.** Każda nowa zależność: sprawdź licencję (bez copyleft bez pytania).
+
+### Przypis o wyłączeniu jawności (art. 8 ust. 5 UDIP), etap 3b
+Ustawa z dnia 6 września 2001 r. o dostępie do informacji publicznej (Dz. U. z 2022 r. poz. 902 t.j.).
+- Art. 8 ust. 5: „W przypadku wyłączenia jawności informacji publicznej (…) podaje się zakres wyłączenia, podstawę prawną wyłączenia jawności oraz wskazuje się organ lub osobę, które dokonały wyłączenia, a w przypadku, o którym mowa w art. 5 ust. 2, podmiot, w interesie którego dokonano wyłączenia jawności.”
+- Podstawa (art. 5): ust. 2 – prywatność osoby fizycznej lub tajemnica przedsiębiorcy (domyślna); ust. 1 – informacje niejawne i inne tajemnice ustawowo chronione (do wyboru).
+- Opcja przy eksporcie (pojedynczym i wsadowym, domyślnie wyłączona, zapamiętywana w profilu): „Dodaj przypis o wyłączeniu jawności”. Urząd nie ma własnego szablonu (decyzja właściciela 28.11.2026): przypis zawiera **tylko podstawę prawną i imię i nazwisko osoby dokonującej wyłączenia**.
+- Podstawa do wyboru z listy: art. 5 ust. 2 UDIP – prywatność osoby fizycznej (domyślna); art. 5 ust. 2 UDIP – tajemnica przedsiębiorcy; art. 5 ust. 1 UDIP – tajemnica ustawowo chroniona (pole na nazwę tajemnicy). Imię i nazwisko: domyślnie z ustawień użytkownika, w trybie serwer z AD; zawsze do poprawienia przed eksportem.
+- Domyślna treść: „Wyłączenia jawności dokonał(a): {osoba}. Podstawa prawna: art. 5 ust. 2 ustawy z dnia 6 września 2001 r. o dostępie do informacji publicznej (Dz. U. z 2022 r. poz. 902) – prywatność osoby fizycznej.”
+- **Przypis własny**: zamiast lub obok przypisu UDIP użytkownik może wpisać ręcznie inny przypis (np. dot. oświadczeń majątkowych, art. 24i ust. 1 ustawy o samorządzie gminnym). Treść wpisuje użytkownik, aplikacja nie dopisuje cytatów z ustaw. Przypisy własne można zapisać jako nazwane do ponownego użycia (tabela w bazie; treść przypisu nie jest daną osobową).
+- Umieszczenie: DOCX – akapit na końcu dokumentu (mniejsza czcionka); XLSX – osobny arkusz „Wyłączenie jawności”; PDF – tekst na ostatniej stronie lub dodatkowa strona (etap 4); TXT – na końcu pliku; CSV – osobny plik `<nazwa>_wylaczenie_jawnosci.txt`, żeby nie psuć struktury; obrazy – plik tekstowy obok.
+- Przypis nie zawiera żadnej zanonimizowanej wartości (test). Kontrola wycieków po eksporcie obejmuje też przypis.
 
 ## Ekrany
 1. Pulpit – szybkie akcje, przeciągnij plik, ostatnie zadania, stan silnika.
@@ -92,6 +109,7 @@ Dotyczy wszystkich etapów z plikami (dokumenty, PDF, obrazy, tabele, wsadowo).
 1. Szkielet: backend FastAPI + /health, frontend z nawigacją Fluent, launcher pywebview, CI.
 2. Ekran Tekst + profile + polskie rozpoznawacze.
 3. Dokumenty DOCX + XLSX (+ TXT/CSV) + kolejka zadań + wsadowo, z modelem oryginał / plik roboczy / eksport.
+   3b. Archiwa .zipx z Legislatora + przypis o wyłączeniu jawności (art. 8 ust. 5 i art. 5 UDIP). PDF otrzymuje przypis w etapie 4.
 4. PDF tekstowe i skany, obrazy (OCR). DICOM później, jeśli będzie potrzebny.
 5. Dane tabelaryczne (structured), deanonimizacja.
 6. Tryb serwerowy: usługa, HTTPS, logowanie AD (LDAPS + grupy → role), audyt.

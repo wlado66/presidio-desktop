@@ -162,3 +162,131 @@ export function usesEncryption(p: ProfileData): boolean {
     Object.values(p.operators).some((o) => o.type === 'encrypt')
   );
 }
+
+// --- Dokumenty, zadania, wsadowo ------------------------------------------------------
+
+export type ItemStatus = 'new' | 'analyzing' | 'review' | 'error';
+
+export interface ExportInfo {
+  filename: string;
+  created_at: string;
+  saved_to: string | null;
+  original_unchanged: boolean;
+  leaked_values: number;
+}
+
+export interface WorkItemSummary {
+  id: string;
+  filename: string;
+  size: number;
+  sha256: string;
+  source_path: string | null;
+  created_at: string;
+  updated_at: string;
+  status: ItemStatus;
+  error: string | null;
+  profile_id: number | null;
+  detections: number;
+  exports: ExportInfo[];
+  expires_at: string;
+}
+
+export interface SegmentState {
+  id: string;
+  location: string;
+  text: string;
+  detections: Detection[];
+}
+
+export interface WorkItem extends Omit<WorkItemSummary, 'detections' | 'expires_at'> {
+  segments: SegmentState[];
+}
+
+export interface Job {
+  id: string;
+  kind: string;
+  status: 'queued' | 'running' | 'done' | 'error';
+  ref: string | null;
+  progress: number;
+  total: number;
+  message: string | null;
+  result: Record<string, unknown> | null;
+}
+
+export interface BatchRow {
+  plik: string;
+  status: string;
+  kod: 'ok' | 'check' | 'error';
+  wykrycia: number;
+  typy: string;
+  eksport: string;
+  oryginał_bez_zmian: string;
+  pozostałe_wartości: number | string;
+}
+
+export interface DocumentsInfo {
+  extensions: string[];
+  mode: 'station' | 'server';
+  retention_hours: number;
+  max_upload_mb: number;
+}
+
+export const documentsApi = {
+  info: () => request<DocumentsInfo>('/api/documents/info'),
+  list: () => request<WorkItemSummary[]>('/api/documents'),
+  upload: (files: File[]) => {
+    const form = new FormData();
+    files.forEach((f) => form.append('files', f));
+    return request<WorkItemSummary[]>('/api/documents/upload', { method: 'POST', body: form });
+  },
+  openPath: (path: string) =>
+    request<WorkItemSummary>('/api/documents/open-path', json('POST', { path })),
+  get: (id: string) => request<WorkItem>(`/api/documents/${id}`),
+  remove: (id: string) => request<void>(`/api/documents/${id}`, { method: 'DELETE' }),
+  analyze: (id: string, profileId: number) =>
+    request<Job>(`/api/documents/${id}/analyze`, json('POST', { profile_id: profileId })),
+  setDetections: (id: string, segmentId: string, detections: Detection[]) =>
+    request<WorkItemSummary>(
+      `/api/documents/${id}/detections`,
+      json('PUT', { segment_id: segmentId, detections }),
+    ),
+  export: (id: string, opts: { encryptionKey?: string; targetDir?: string }) =>
+    request<{ export: ExportInfo; download_url: string }>(
+      `/api/documents/${id}/export`,
+      json('POST', {
+        encryption_key: opts.encryptionKey || null,
+        target_dir: opts.targetDir ?? null,
+      }),
+    ),
+  job: (id: string) => request<Job>(`/api/jobs/${id}`),
+  batch: (body: {
+    profile_id: number;
+    item_ids?: string[];
+    source_dir?: string | null;
+    target_dir?: string | null;
+    encryption_key?: string | null;
+  }) => request<Job>('/api/batch', json('POST', body)),
+};
+
+/** Czeka na zakończenie zadania, wywołując onProgress przy każdej zmianie. */
+export async function waitForJob(
+  id: string,
+  onProgress: (job: Job) => void,
+  intervalMs = 500,
+): Promise<Job> {
+  for (;;) {
+    const job = await documentsApi.job(id);
+    onProgress(job);
+    if (job.status === 'done' || job.status === 'error') return job;
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+}
+
+export function triggerDownload(url: string) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}

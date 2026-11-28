@@ -14,13 +14,15 @@ import { useTranslation } from 'react-i18next';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { EngineStatusBadge } from './components/EngineStatusBadge';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
+import { BatchPage } from './pages/BatchPage';
 import { Dashboard } from './pages/Dashboard';
+import { DocumentsPage } from './pages/DocumentsPage';
 import { Placeholder } from './pages/Placeholder';
 import { ProfilesPage } from './pages/ProfilesPage';
 import { TextPage } from './pages/TextPage';
 import { ROUTES } from './routes';
 
-const IMPLEMENTED = new Set(['/', '/tekst', '/profile']);
+const IMPLEMENTED = new Set(['/', '/tekst', '/profile', '/dokumenty', '/wsadowo']);
 
 const useStyles = makeStyles({
   shell: {
@@ -96,6 +98,8 @@ export function App() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/tekst" element={<TextPage />} />
             <Route path="/profile" element={<ProfilesPage />} />
+            <Route path="/dokumenty" element={<DocumentsPage />} />
+            <Route path="/wsadowo" element={<BatchPage />} />
             {ROUTES.filter((r) => !IMPLEMENTED.has(r.path)).map((r) => (
               <Route
                 key={r.path}

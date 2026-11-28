@@ -22,3 +22,11 @@ def get_engines(request: Request) -> tuple[AnalyzerEngine, AnonymizerEngine]:
     if status.state != EngineState.READY or engines.analyzer is None or engines.anonymizer is None:
         raise HTTPException(503, detail="Silnik jeszcze się uruchamia albo zgłosił błąd.")
     return engines.analyzer, engines.anonymizer
+
+
+def get_owner() -> str:
+    """Właściciel plików roboczych. Tryb stanowiskowy: jeden użytkownik lokalny.
+
+    W trybie serwerowym (etap 6) zwróci login z AD.
+    """
+    return "local"
