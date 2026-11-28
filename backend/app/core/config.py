@@ -15,10 +15,29 @@ class Mode(StrEnum):
     SERVER = "server"
 
 
-class Settings(BaseSettings):
-    """Ustawienia odczytywane ze środowiska."""
+APP_ROOT = Path(__file__).resolve().parents[3]  # katalog instalacji (z backend/ i frontend/)
 
-    model_config = SettingsConfigDict(env_prefix="ANONIMIZATOR_", env_file=".env", extra="ignore")
+
+def config_files() -> tuple[Path, ...]:
+    """Pliki konfiguracji: zapisany przez instalator, potem .env (deweloperski).
+
+    Zmienne środowiskowe mają pierwszeństwo przed plikami. Ścieżkę pliku można wskazać
+    w ANONIMIZATOR_CONFIG (usługa Windows: %ProgramData%\\Anonimizator\\anonimizator.env).
+    """
+    explicit = os.environ.get("ANONIMIZATOR_CONFIG")
+    files = [Path(explicit)] if explicit else [APP_ROOT / "anonimizator.env"]
+    return (*files, Path(".env"))
+
+
+class Settings(BaseSettings):
+    """Ustawienia odczytywane ze środowiska i pliku konfiguracji."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="ANONIMIZATOR_",
+        env_file=config_files(),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
     mode: Mode = Mode.STATION
     host: str = "127.0.0.1"
@@ -63,7 +82,7 @@ class Settings(BaseSettings):
     max_failed_logins: int = 5
     failed_login_window_minutes: int = 15
     # Katalog ze zbudowanym frontendem (frontend/dist).
-    frontend_dist: Path = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+    frontend_dist: Path = APP_ROOT / "frontend" / "dist"
 
     @property
     def workspace_dir(self) -> Path:

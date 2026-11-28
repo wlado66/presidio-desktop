@@ -321,5 +321,23 @@
     "op_analyze_table": "Analiza tabeli",
     "op_export_table": "Eksport tabeli",
     "op_deanonymize": "Deanonimizacja"
+  },
+  "help": {
+    "warning": "Automatyczne wykrywanie nie gwarantuje znalezienia wszystkich danych. Zawsze przejrzyj wykrycia przed eksportem i przeczytaj wynik przed publikacją.",
+    "files_title": "Oryginał, plik roboczy, eksport",
+    "files": "Oryginał nigdy nie jest zmieniany. Aplikacja pracuje na kopii (plik roboczy, usuwany automatycznie po 24 godzinach), a wynik zapisuje jako nowy plik z dopiskiem „_zanonimizowany”, bez metadanych. Po eksporcie sprawdza, czy oryginał jest bez zmian i czy w wyniku nie zostały wykryte wartości.",
+    "review_title": "Przegląd wykryć",
+    "review": "Odznacz błędne wykrycia, a pominięte fragmenty zaznacz myszą i dodaj ręcznie. Pozycje „Powtórzenie w pliku” to inne wystąpienia już wykrytej wartości.",
+    "documents_title": "Obsługiwane pliki",
+    "documents": "DOCX, XLSX, PDF tekstowe (prawdziwa redakcja) i skany (zamalowanie i nowa warstwa tekstu z OCR), obrazy, TXT, CSV, XML, archiwa ZIP i paczki .zipx z Legislatora. Wynik PDF pozostaje przeszukiwalny.",
+    "note_title": "Przypis o wyłączeniu jawności",
+    "note": "Przy eksporcie możesz dodać przypis z art. 8 ust. 5 UDIP: osoba dokonująca wyłączenia i podstawa prawna (art. 5 ust. 2 albo ust. 1), albo przypis własny.",
+    "tables_title": "Dane tabelaryczne i wsadowo",
+    "tables": "W tabelach CSV i XLSX wybierasz sposób anonimizacji dla całych kolumn. Przetwarzanie wsadowe anonimizuje wiele plików naraz do osobnego folderu i tworzy raport CSV bez wartości.",
+    "deanonymize_title": "Deanonimizacja",
+    "deanonymize": "Dotyczy tylko danych zaszyfrowanych sposobem „Szyfrowanie (odwracalne)”. Potrzebny jest ten sam klucz, którego użyto przy anonimizacji; aplikacja go nie zapisuje.",
+    "offline_title": "Bezpieczeństwo",
+    "offline": "Aplikacja działa bez internetu i nie wysyła dokumentów poza komputer lub serwer urzędu. Dziennik zawiera tylko liczby wykryć, bez treści i wartości.",
+    "full_guide": "Pełna instrukcja: menu Start → „Anonimizator – instrukcja” albo plik docs\\instrukcja-uzytkownika.md w katalogu programu."
   }
 }

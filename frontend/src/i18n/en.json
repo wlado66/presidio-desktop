@@ -321,5 +321,23 @@
     "op_analyze_table": "Table analysis",
     "op_export_table": "Table export",
     "op_deanonymize": "Deanonymization"
+  },
+  "help": {
+    "warning": "Automatic detection does not guarantee that all data is found. Always review the detections before export and read the result before publishing.",
+    "files_title": "Original, working copy, export",
+    "files": "The original is never modified. The app works on a copy (the working copy, deleted automatically after 24 hours) and saves the result as a new file with the “_zanonimizowany” suffix, without metadata. After export it checks that the original is unchanged and that no detected values remain in the result.",
+    "review_title": "Reviewing detections",
+    "review": "Uncheck wrong detections, and select missed fragments with the mouse to add them manually. “Powtórzenie w pliku” (repeated in file) items are other occurrences of an already detected value.",
+    "documents_title": "Supported files",
+    "documents": "DOCX, XLSX, text PDFs (true redaction) and scans (painted over, with a new OCR text layer), images, TXT, CSV, XML, ZIP archives and .zipx packages from Legislator. PDF results remain searchable.",
+    "note_title": "Public information exemption note",
+    "note": "On export you can add the note required by art. 8(5) of the Polish Access to Public Information Act: the person who made the exemption and the legal basis, or a custom note.",
+    "tables_title": "Tabular data and batch",
+    "tables": "In CSV and XLSX tables you choose an anonymization method for whole columns. Batch processing anonymizes many files at once into a separate folder and creates a CSV report without values.",
+    "deanonymize_title": "Deanonymization",
+    "deanonymize": "Works only for data anonymized with “Encrypt (reversible)”. You need the same key that was used for anonymization; the app does not store it.",
+    "offline_title": "Security",
+    "offline": "The app works without internet and never sends documents outside the office computer or server. The log holds only detection counts, never content or values.",
+    "full_guide": "Full guide (Polish): Start menu → “Anonimizator – instrukcja”, or docs\\instrukcja-uzytkownika.md in the program folder."
   }
 }

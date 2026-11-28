@@ -24,6 +24,7 @@ import { Dashboard } from './pages/Dashboard';
 import { DeanonymizePage } from './pages/DeanonymizePage';
 import { DocumentsPage } from './pages/DocumentsPage';
 import { LoginPage } from './pages/LoginPage';
+import { HelpPage } from './pages/HelpPage';
 import { Placeholder } from './pages/Placeholder';
 import { ProfilesPage } from './pages/ProfilesPage';
 import { TablesPage } from './pages/TablesPage';
@@ -32,6 +33,7 @@ import { ROUTES } from './routes';
 
 const IMPLEMENTED = new Set([
   '/',
+  '/pomoc',
   '/tekst',
   '/profile',
   '/dokumenty',
@@ -152,6 +154,7 @@ function Shell() {
             <Route path="/wsadowo" element={<BatchPage />} />
             <Route path="/tabele" element={<TablesPage />} />
             <Route path="/deanonimizacja" element={<DeanonymizePage />} />
+            <Route path="/pomoc" element={<HelpPage />} />
             {can('admin') && <Route path="/audyt" element={<AuditPage />} />}
             {ROUTES.filter((r) => !IMPLEMENTED.has(r.path)).map((r) => (
               <Route
