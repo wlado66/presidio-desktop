@@ -7,10 +7,12 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app import __version__
-from app.api import system
+from app.api import profiles, system, text
 from app.core.config import Settings, get_settings
 from app.core.offline import enforce_offline
+from app.db.session import Database, run_migrations
 from app.engines.presidio_engine import PresidioEngines
+from app.profiles.service import seed_builtin
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -20,6 +22,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        run_migrations(app.state.db.engine)
+        with app.state.db.sessionmaker() as session:
+            seed_builtin(session)
         if settings.preload_engine:
             app.state.engines.start_background()
         yield
@@ -33,7 +38,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.engines = PresidioEngines(settings.languages, settings.nlp_config_file)
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    app.state.db = Database(settings.database_url)
     app.include_router(system.router)
+    app.include_router(profiles.router)
+    app.include_router(text.router)
 
     if settings.frontend_dist.is_dir():
         app.mount("/", StaticFiles(directory=settings.frontend_dist, html=True), name="frontend")

@@ -1,5 +1,6 @@
 """Konfiguracja aplikacji (zmienne środowiskowe z prefiksem ANONIMIZATOR_)."""
 
+import os
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
@@ -28,8 +29,14 @@ class Settings(BaseSettings):
     languages: list[str] = ["pl", "en"]
     # Ładowanie silnika przy starcie aplikacji (w testach wyłączone).
     preload_engine: bool = True
+    # Katalog danych aplikacji (baza SQLite z profilami i ustawieniami).
+    data_dir: Path = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Anonimizator"
     # Katalog ze zbudowanym frontendem (frontend/dist).
     frontend_dist: Path = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+
+    @property
+    def database_url(self) -> str:
+        return f"sqlite:///{self.data_dir / 'anonimizator.db'}"
 
 
 @lru_cache

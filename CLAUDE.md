@@ -9,6 +9,7 @@ Założenia oznaczone **[Z]** potwierdź lub popraw przed startem.
 - **Pełny offline**: żadnych połączeń sieciowych w czasie działania (poza LAN w trybie serwer).
 - Logowanie w trybie serwer: **Active Directory**.
 - Aplikacja wyłącznie do **użytku wewnętrznego** (AGPL PyMuPDF akceptowalna).
+- **Oryginał nigdy nie jest zmieniany**: aplikacja tworzy osobny plik roboczy i osobny eksport zanonimizowanego pliku (szczegóły w sekcji „Pliki: oryginał, plik roboczy, eksport”).
 - PDF po redakcji ma być **przeszukiwalny**: prawdziwa redakcja dla PDF tekstowych, zamalowanie + OCR dla skanów.
 
 ## Cel
@@ -49,6 +50,8 @@ docs/               instrukcja użytkownika (PL)
 - Operatory anonimizacji w UI: replace, redact, mask, hash, encrypt, keep, (custom tylko przez admina, jako zapisane reguły, nie dowolny kod), deanonymize/decrypt.
 - **Offline**: zero wywołań do internetu. Ustaw `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, wyłącz telemetrię wszystkich bibliotek, modele i Tesseract tylko z paczki instalatora. Nie implementuj rozpoznawaczy chmurowych (Azure AI Language, AHDS, Document Intelligence, LangExtract/Azure OpenAI, operator AHDS surrogate). Frontend bez CDN i zewnętrznych fontów. Test w CI: backend uruchomiony z zablokowaną siecią przechodzi wszystkie testy.
 - Presidio samo pobiera brakujące modele spaCy z internetu (`spacy.cli.download`). Przed utworzeniem silnika zawsze sprawdzaj modele (`ensure_spacy_models_installed` w `backend/app/engines/presidio_engine.py`) i zgłaszaj czytelny błąd zamiast pobierania.
+- `EmailRecognizer` w Presidio używa `tldextract`, który domyślnie pobiera Public Suffix List z internetu. `enforce_offline()` podmienia go na wersję z listą wbudowaną; nie usuwaj tego.
+- Testy rozpoznawaczy używają `BlankSpacyNlpEngine` (`backend/tests/conftest.py`): tokenizacja i lematy bez modeli, więc działają słowa kontekstowe. Nie pobieraj modeli w testach.
 - Polskie modele spaCy używają etykiet `persName`, `placeName`, `geogName`, `orgName`, `date`, `time`; domyślne mapowanie Presidio ich nie zna. Utrzymuj `NER_ENTITY_MAPPING`.
 - Klucze AES przechowuj w Windows DPAPI (`win32crypt`) lub Credential Managerze (`keyring`), nigdy w SQLite ani w plikach konfiguracyjnych.
 - Pliki tymczasowe w katalogu z ACL tylko dla konta usługi; automatyczne czyszczenie po N godzinach (ustawienie, domyślnie 24h).
@@ -62,6 +65,14 @@ docs/               instrukcja użytkownika (PL)
 Presidio ma dla PL tylko PESEL. Dopisz `PatternRecognizer`y z walidacją sum kontrolnych i słowami kontekstowymi:
 NIP, REGON (9 i 14), numer dowodu osobistego, paszport, KRS, NRB/IBAN PL, telefon PL, kod pocztowy, nr rejestracyjny pojazdu, prawo jazdy.
 Każdy z testami: poprawne, błędna suma kontrolna, kontekst podnoszący wynik.
+
+## Pliki: oryginał, plik roboczy, eksport (decyzja właściciela 28.11.2026)
+Dotyczy wszystkich etapów z plikami (dokumenty, PDF, obrazy, tabele, wsadowo).
+- **Oryginał tylko do odczytu.** Otwieraj wyłącznie w trybie odczytu, nigdy nie zapisuj, nie przenoś, nie zmieniaj nazwy ani atrybutów. Przy wczytaniu licz SHA-256 i rozmiar; po eksporcie sprawdź ponownie, że się nie zmieniły (test obowiązkowy).
+- **Plik roboczy.** Po wczytaniu aplikacja kopiuje oryginał do katalogu roboczego (`<data_dir>/robocze/<id>/`, ACL tylko dla użytkownika lub konta usługi) i pracuje wyłącznie na kopii. Obok zapisuje stan przeglądu `stan.json` (profil, wykrycia, ręczne poprawki, kto i kiedy) tak, żeby można było wrócić do pracy później. Plik roboczy zawiera dane osobowe: nie trafia do bazy ani logów, podlega retencji (domyślnie 24 h od ostatniej zmiany, ustawienie) i można go usunąć ręcznie. W trybie serwer każdy użytkownik widzi tylko swoje pliki robocze.
+- **Eksport.** Zanonimizowany wynik to zawsze nowy plik w folderze wybranym przez użytkownika, z nazwą `<nazwa>_zanonimizowany.<rozszerzenie>`. Nigdy nie nadpisuj istniejącego pliku (dodaj ` (2)`, ` (3)`…) i odmów zapisu pod ścieżką oryginału. Eksport ma usunięte metadane. Opcjonalnie raport CSV obok (typy i liczby wykryć, bez wartości).
+- **Wsadowo:** te same zasady, wyniki do osobnego folderu wyjściowego, który nie może być folderem źródłowym ani jego podfolderem.
+- W UI pokazuj trzy pozycje wprost: „Oryginał (bez zmian)”, „Plik roboczy”, „Eksport”.
 
 ## Ekrany
 1. Pulpit – szybkie akcje, przeciągnij plik, ostatnie zadania, stan silnika.
@@ -80,7 +91,7 @@ Każdy z testami: poprawne, błędna suma kontrolna, kontekst podnoszący wynik.
 ## Etapy (realizuj po kolei, każdy kończy się działającą wersją i PR)
 1. Szkielet: backend FastAPI + /health, frontend z nawigacją Fluent, launcher pywebview, CI.
 2. Ekran Tekst + profile + polskie rozpoznawacze.
-3. Dokumenty DOCX + XLSX (+ TXT/CSV) + kolejka zadań + wsadowo.
+3. Dokumenty DOCX + XLSX (+ TXT/CSV) + kolejka zadań + wsadowo, z modelem oryginał / plik roboczy / eksport.
 4. PDF tekstowe i skany, obrazy (OCR). DICOM później, jeśli będzie potrzebny.
 5. Dane tabelaryczne (structured), deanonimizacja.
 6. Tryb serwerowy: usługa, HTTPS, logowanie AD (LDAPS + grupy → role), audyt.
