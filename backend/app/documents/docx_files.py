@@ -19,6 +19,7 @@ from typing import Any
 import docx
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml.ns import qn
+from docx.shared import Pt
 from lxml import etree
 
 from app.documents.base import DocumentHandler, Segment
@@ -236,6 +237,18 @@ class DocxHandler(DocumentHandler):
         for part in parts:
             part.save()
         document.save(str(target))
+
+    def append_note(self, path: Path, lines: list[str]) -> bool:
+        document = docx.Document(str(path))
+        for i, line in enumerate(lines):
+            paragraph = document.add_paragraph()
+            if i == 0:
+                paragraph.paragraph_format.space_before = Pt(18)
+            run = paragraph.add_run(line)
+            run.font.size = Pt(9)
+            run.italic = True
+        document.save(str(path))
+        return True
 
     def all_text(self, path: Path) -> str:
         document = docx.Document(str(path))

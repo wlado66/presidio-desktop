@@ -188,7 +188,8 @@
     "add": "Add",
     "select_item": "Select a file from the list or open a new one.",
     "saving": "Saving…",
-    "exporting": "Exporting…"
+    "exporting": "Exporting…",
+    "warnings": "Notes about this file:"
   },
   "batch": {
     "source": "Source files",
@@ -212,6 +213,30 @@
     "note": "Batch processing anonymizes files without manual review. Originals stay unchanged. Check the report and files marked “to check”.",
     "status_ok": "OK",
     "status_check": "to check",
-    "status_error": "error"
+    "status_error": "error",
+    "col_notes": "Notes"
+  },
+  "note": {
+    "title": "Footnote in export",
+    "udip": "Add a disclosure exclusion footnote (Art. 8(5) of the Polish Access to Public Information Act)",
+    "person": "Name of the person excluding disclosure",
+    "basis": "Legal basis",
+    "basis_privacy": "Art. 5(2) – privacy of a natural person",
+    "basis_business": "Art. 5(2) – business secret",
+    "basis_statutory": "Art. 5(1) – secret protected by law",
+    "secret_name": "Type of secret",
+    "secret_placeholder": "e.g. tax secrecy",
+    "custom": "Add a custom footnote",
+    "custom_text": "Custom footnote text",
+    "custom_hint": "E.g. a footnote on asset declarations (Art. 24i(1) of the Municipal Self-Government Act). You type the text yourself.",
+    "saved": "Saved footnotes",
+    "saved_pick": "Choose a saved footnote",
+    "delete_saved": "Delete “{{name}}”",
+    "save_as": "Save this footnote as",
+    "save": "Save footnote",
+    "preview": "Footnote preview",
+    "added": "Footnote added at the end of the file",
+    "added_file": "Footnote saved in a separate text file",
+    "values_in_note": "The footnote contains {{count}} anonymized values. Please edit it."
   }
 }

@@ -27,6 +27,9 @@ class ExportInfo(BaseModel):
     saved_to: str | None = None  # pełna ścieżka, gdy zapisano w folderze użytkownika
     original_unchanged: bool
     leaked_values: int  # wartości wykryte, które nadal występują w eksporcie
+    note_added: bool = False  # dopisano przypis o wyłączeniu jawności / przypis własny
+    note_file: str | None = None  # przypis w osobnym pliku (formaty bez miejsca na przypis)
+    note_values: int = 0  # zanonimizowane wartości, które występują w treści przypisu
 
 
 ItemStatus = Literal["new", "analyzing", "review", "error"]
@@ -47,6 +50,7 @@ class WorkItem(BaseModel):
     profile_id: int | None = None
     segments: list[SegmentState] = Field(default_factory=list)
     exports: list[ExportInfo] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
 
 class WorkItemSummary(BaseModel):
@@ -62,6 +66,7 @@ class WorkItemSummary(BaseModel):
     profile_id: int | None
     detections: int
     exports: list[ExportInfo]
+    warnings: list[str]
     expires_at: datetime
 
     @classmethod
@@ -79,5 +84,6 @@ class WorkItemSummary(BaseModel):
             profile_id=item.profile_id,
             detections=sum(len(s.detections) for s in item.segments),
             exports=item.exports,
+            warnings=item.warnings,
             expires_at=expires_at,
         )

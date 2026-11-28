@@ -41,6 +41,7 @@ import {
   type WorkItem,
   type WorkItemSummary,
 } from '../api/client';
+import { NoteEditor, noteForExport, useNoteOptions } from '../components/NoteEditor';
 import { SegmentReview } from '../components/SegmentReview';
 import { pickFiles, pickFolder, useDesktop } from '../desktop';
 import { useEntities, useProfiles } from '../hooks';
@@ -99,6 +100,7 @@ export function DocumentsPage() {
   const [encryptionKey, setEncryptionKey] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const { note, setNote, persist } = useNoteOptions();
   const fileInput = useRef<HTMLInputElement>(null);
 
   const fail = useCallback(
@@ -231,7 +233,12 @@ export function DocumentsPage() {
     }
     setBusy('export');
     try {
-      const resp = await documentsApi.export(item.id, { encryptionKey, targetDir });
+      const resp = await documentsApi.export(item.id, {
+        encryptionKey,
+        targetDir,
+        note: noteForExport(note),
+      });
+      void persist(note);
       setLastExport({ info: resp.export, url: resp.download_url });
       if (!targetDir) triggerDownload(resp.download_url);
       await reload();
@@ -400,10 +407,52 @@ export function DocumentsPage() {
                         ? t('documents.no_leaks')
                         : t('documents.leaks', { count: lastExport.info.leaked_values })}
                     </Caption1>
+                    {lastExport.info.note_added && (
+                      <Caption1 className={lastExport.info.note_values ? styles.warn : styles.ok}>
+                        {lastExport.info.note_values ? (
+                          <WarningRegular />
+                        ) : (
+                          <CheckmarkCircleRegular />
+                        )}{' '}
+                        {lastExport.info.note_values
+                          ? t('note.values_in_note', { count: lastExport.info.note_values })
+                          : lastExport.info.note_file
+                            ? t('note.added_file')
+                            : t('note.added')}
+                      </Caption1>
+                    )}
+                    {lastExport.info.note_file && !lastExport.info.saved_to && (
+                      <Button
+                        size="small"
+                        icon={<ArrowDownloadRegular />}
+                        onClick={() =>
+                          triggerDownload(
+                            `/api/documents/${item.id}/exports/${encodeURIComponent(
+                              lastExport.info.note_file ?? '',
+                            )}`,
+                          )
+                        }
+                      >
+                        {t('documents.export_download', { name: lastExport.info.note_file })}
+                      </Button>
+                    )}
                   </>
                 )}
               </Card>
             </div>
+
+            {item.warnings.length > 0 && (
+              <MessageBar intent="warning" layout="multiline">
+                <MessageBarBody>
+                  {t('documents.warnings')}
+                  <ul>
+                    {item.warnings.map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                </MessageBarBody>
+              </MessageBar>
+            )}
 
             <div className={styles.row}>
               <Field label={t('text.profile')}>
@@ -444,6 +493,9 @@ export function DocumentsPage() {
                 {busy === 'export' ? t('documents.exporting') : t('documents.export_button')}
               </Button>
             </div>
+
+            <Body1Strong>{t('note.title')}</Body1Strong>
+            <NoteEditor value={note} onChange={setNote} />
 
             {progress && (
               <Field

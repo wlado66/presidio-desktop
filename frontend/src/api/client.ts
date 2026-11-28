@@ -173,6 +173,9 @@ export interface ExportInfo {
   saved_to: string | null;
   original_unchanged: boolean;
   leaked_values: number;
+  note_added: boolean;
+  note_file: string | null;
+  note_values: number;
 }
 
 export interface WorkItemSummary {
@@ -188,6 +191,7 @@ export interface WorkItemSummary {
   profile_id: number | null;
   detections: number;
   exports: ExportInfo[];
+  warnings: string[];
   expires_at: string;
 }
 
@@ -222,7 +226,44 @@ export interface BatchRow {
   eksport: string;
   oryginał_bez_zmian: string;
   pozostałe_wartości: number | string;
+  uwagi: string;
 }
+
+export type NoteBasis = 'privacy' | 'business' | 'statutory';
+
+/** Przypis o wyłączeniu jawności (art. 8 ust. 5 UDIP) i przypis własny. */
+export interface NoteOptions {
+  udip: boolean;
+  basis: NoteBasis;
+  person: string;
+  secret_name: string;
+  custom_text: string;
+}
+
+export const EMPTY_NOTE: NoteOptions = {
+  udip: false,
+  basis: 'privacy',
+  person: '',
+  secret_name: '',
+  custom_text: '',
+};
+
+export interface SavedFootnote {
+  id: number;
+  name: string;
+  text: string;
+}
+
+export const notesApi = {
+  preferences: () => request<NoteOptions>('/api/preferences/note'),
+  savePreferences: (n: NoteOptions) =>
+    request<NoteOptions>('/api/preferences/note', json('PUT', n)),
+  preview: (n: NoteOptions) => request<{ lines: string[] }>('/api/notes/preview', json('POST', n)),
+  footnotes: () => request<SavedFootnote[]>('/api/footnotes'),
+  createFootnote: (name: string, text: string) =>
+    request<SavedFootnote>('/api/footnotes', json('POST', { name, text })),
+  deleteFootnote: (id: number) => request<void>(`/api/footnotes/${id}`, { method: 'DELETE' }),
+};
 
 export interface DocumentsInfo {
   extensions: string[];
@@ -250,12 +291,16 @@ export const documentsApi = {
       `/api/documents/${id}/detections`,
       json('PUT', { segment_id: segmentId, detections }),
     ),
-  export: (id: string, opts: { encryptionKey?: string; targetDir?: string }) =>
+  export: (
+    id: string,
+    opts: { encryptionKey?: string; targetDir?: string; note?: NoteOptions | null },
+  ) =>
     request<{ export: ExportInfo; download_url: string }>(
       `/api/documents/${id}/export`,
       json('POST', {
         encryption_key: opts.encryptionKey || null,
         target_dir: opts.targetDir ?? null,
+        note: opts.note ?? null,
       }),
     ),
   job: (id: string) => request<Job>(`/api/jobs/${id}`),
@@ -265,6 +310,7 @@ export const documentsApi = {
     source_dir?: string | null;
     target_dir?: string | null;
     encryption_key?: string | null;
+    note?: NoteOptions | null;
   }) => request<Job>('/api/batch', json('POST', body)),
 };
 

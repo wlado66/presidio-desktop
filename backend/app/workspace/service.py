@@ -19,6 +19,7 @@ from pathlib import Path
 from presidio_analyzer import AnalyzerEngine
 from presidio_anonymizer import AnonymizerEngine
 
+from app.documents.footnote import note_file_name
 from app.documents.registry import handler_for
 from app.profiles.schemas import ProfileData
 from app.text import service as text_service
@@ -159,7 +160,9 @@ class Workspace:
         item.size = copy.stat().st_size
         item.sha256 = files.sha256_of(copy)
         try:
-            segments = handler_for(copy).extract(copy)
+            handler = handler_for(copy)
+            segments = handler.extract(copy)
+            item.warnings = handler.warnings(copy)
         except Exception as exc:
             files.remove_tree(self._dir(item.id))
             raise WorkspaceError(f"Nie udało się odczytać pliku: {exc}") from exc
@@ -222,6 +225,7 @@ class Workspace:
         profile: ProfileData,
         encryption_key: str | None = None,
         target_dir: Path | None = None,
+        note: list[str] | None = None,
     ) -> tuple[WorkItem, ExportInfo, Path]:
         item = self.get(item_id, owner)
         copy = self.copy_path(item)
@@ -249,21 +253,36 @@ class Workspace:
                     protected.add(segment.text[d.start : d.end])
 
         name = files.export_name(item.filename)
+        suffix = handler.export_suffix(copy)
+        if suffix:
+            name = str(Path(name).with_suffix(suffix))
         out_dir = self.export_dir(item)
         out_dir.mkdir(exist_ok=True)
         local = files.unique_path(out_dir, name)
         handler.write(copy, local, replacements)
 
+        note_path: Path | None = None
+        if note and not handler.append_note(local, note):
+            note_path = files.unique_path(out_dir, note_file_name(item.filename))
+            with note_path.open("x", encoding="utf-8-sig", newline="") as f:
+                f.write("\r\n".join(note) + "\r\n")
+
         saved_to: Path | None = None
         if target_dir is not None:
             saved_to = self._copy_to_user_folder(item, local, target_dir, name)
+            if note_path is not None:
+                self._copy_to_user_folder(item, note_path, target_dir, note_path.name)
 
         # Weryfikacja: oryginał nietknięty, w eksporcie nie zostały wykryte wartości.
         original_ok = files.sha256_of(copy) == item.sha256
         if item.source_path and Path(item.source_path).exists():
             original_ok = original_ok and files.sha256_of(Path(item.source_path)) == item.sha256
         exported_text = handler.all_text(local)
+        note_text = "\n".join(note or [])
+        for line in note or []:  # przypis sprawdzamy osobno (np. nazwisko urzędnika)
+            exported_text = exported_text.replace(line, "")
         leaked = sum(1 for value in protected if value.strip() and value in exported_text)
+        note_values = sum(1 for value in protected if value.strip() and value in note_text)
 
         info = ExportInfo(
             filename=local.name,
@@ -271,6 +290,9 @@ class Workspace:
             saved_to=str(saved_to) if saved_to else None,
             original_unchanged=original_ok,
             leaked_values=leaked,
+            note_added=bool(note),
+            note_file=note_path.name if note_path else None,
+            note_values=note_values,
         )
         with self.lock(item_id):
             fresh = self.get(item_id, owner)
