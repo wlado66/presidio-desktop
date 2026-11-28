@@ -38,6 +38,8 @@ jobs:
           }
       - name: Budowanie (model polski, szybka kompresja)
         run: ./installer/build.ps1 -Models pl_core_news_lg -Compression lzma2/fast
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Cicha instalacja (stanowisko)
         run: |

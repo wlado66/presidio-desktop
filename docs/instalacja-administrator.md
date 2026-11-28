@@ -32,6 +32,7 @@ Przydatne parametry:
 | `-Models pl_core_news_lg` | Tylko model polski (mniejszy instalator). |
 | `-Compression lzma2/fast` | Szybsza kompresja (np. do testów). |
 | `-SkipTesseract` | Bez OCR (skany i obrazy nie będą odczytywane). |
+| `-TesseractUrl <adres>` | Stały instalator Tesseracta (domyślnie najnowsze wydanie UB Mannheim). |
 | `-SkipFrontend` | Użyj gotowego `frontend\dist`. |
 | `-SignThumbprint <SHA-1>` | Podpis instalatora, deinstalatora i plików certyfikatem do podpisywania kodu (albo zmienna `SIGN_CERT_THUMBPRINT`). Znacznik czasu: `-TimestampUrl`. |
 

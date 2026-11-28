@@ -17,7 +17,8 @@ param(
     [string]$PythonVersion = "3.12.10",
     [string[]]$Models = @("pl_core_news_lg", "en_core_web_lg"),
     [string]$WinSWVersion = "2.12.0",
-    [string]$TesseractUrl = "https://github.com/UB-Mannheim/tesseract/releases/download/v5.5.0.20241111/tesseract-ocr-w64-setup-5.5.0.20241111.exe",
+    # Pusty: najnowsze wydanie UB Mannheim (API GitHub; w CI z GITHUB_TOKEN). Można podać stały adres.
+    [string]$TesseractUrl = $env:TESSERACT_URL,
     [string]$Compression = "lzma2/ultra64",
     [switch]$SkipTesseract,
     [switch]$SkipFrontend,
@@ -134,6 +135,15 @@ Copy-Item (Join-Path $PSScriptRoot "winsw\Anonimizator.xml") (Join-Path $service
 # --- Tesseract (UB Mannheim, Apache 2.0) + język polski ----------------------------------------
 if (-not $SkipTesseract) {
     Step "Tesseract OCR (pol + eng)"
+    if (-not $TesseractUrl) {
+        $headers = @{ "User-Agent" = "anonimizator-build" }
+        if ($env:GITHUB_TOKEN) { $headers["Authorization"] = "Bearer $env:GITHUB_TOKEN" }
+        $release = Invoke-RestMethod -Uri "https://api.github.com/repos/UB-Mannheim/tesseract/releases/latest" -Headers $headers
+        $asset = $release.assets | Where-Object { $_.name -like "tesseract-ocr-w64-setup-*.exe" } | Select-Object -First 1
+        if (-not $asset) { throw "Nie znaleziono instalatora Tesseracta w wydaniu $($release.tag_name)" }
+        $TesseractUrl = $asset.browser_download_url
+    }
+    Write-Host "    Tesseract: $TesseractUrl"
     $tessSetup = Join-Path $Downloads (Split-Path -Leaf $TesseractUrl)
     Get-File $TesseractUrl $tessSetup
     $tessDir = Join-Path $Build "tesseract"
