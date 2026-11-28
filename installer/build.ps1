@@ -6,7 +6,7 @@
   Pobieranie odbywa się wyłącznie podczas budowania (na komputerze budującym / w CI).
   Zainstalowana aplikacja działa w pełni offline: wszystko, czego potrzebuje, jest w paczce.
 
-  Wymagane: Windows, uv, Node.js 22, Inno Setup 6 (ISCC.exe). Opcjonalnie: signtool (podpis).
+  Wymagane: Windows, uv, Node.js 22, Inno Setup 6 (ISCC.exe), 7-Zip. Opcjonalnie: signtool (podpis).
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File installer\build.ps1
@@ -148,10 +148,15 @@ if (-not $SkipTesseract) {
     Get-File $TesseractUrl $tessSetup
     $tessDir = Join-Path $Build "tesseract"
     if (Test-Path $tessDir) { Remove-Item -Recurse -Force $tessDir }
-    # Instalator NSIS: /S cicho, /D katalog docelowy (musi być ostatni, bez cudzysłowów).
-    $p = Start-Process -FilePath $tessSetup -ArgumentList "/S", "/D=$tessDir" -Wait -PassThru
-    if ($p.ExitCode -ne 0 -or -not (Test-Path (Join-Path $tessDir "tesseract.exe"))) {
-        throw "Nie udało się rozpakować Tesseracta (kod $($p.ExitCode))"
+    # Instalator NSIS rozpakowujemy 7-Zipem (bez instalowania w systemie, bez rejestru).
+    $7z = (Get-Command 7z.exe -ErrorAction SilentlyContinue).Source
+    if (-not $7z) { $7z = @("$env:ProgramFiles\7-Zip\7z.exe", "${env:ProgramFiles(x86)}\7-Zip\7z.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1 }
+    if (-not $7z) { throw "Do rozpakowania Tesseracta potrzebny jest 7-Zip (7z.exe)" }
+    Invoke-Checked { & $7z x -y "-o$tessDir" $tessSetup | Out-Null }
+    Get-ChildItem $tessDir -Directory -Filter '$*' | Remove-Item -Recurse -Force  # pliki techniczne NSIS
+    if (-not (Test-Path (Join-Path $tessDir "tesseract.exe"))) {
+        Get-ChildItem $tessDir | Format-Table -AutoSize | Out-String | Write-Host
+        throw "Nie znaleziono tesseract.exe po rozpakowaniu instalatora"
     }
     $pol = Join-Path $tessDir "tessdata\pol.traineddata"
     Get-File "https://github.com/tesseract-ocr/tessdata/raw/main/pol.traineddata" $pol

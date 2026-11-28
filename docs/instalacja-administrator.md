@@ -13,7 +13,7 @@ Dokument dla administratora IT. Instrukcja dla pracowników: [instrukcja-uzytkow
 
 ## 2. Budowanie instalatora
 
-Na komputerze budującym (Windows, z internetem) potrzebne są: `uv`, Node.js 22, Inno Setup 6, a do
+Na komputerze budującym (Windows, z internetem) potrzebne są: `uv`, Node.js 22, Inno Setup 6, 7-Zip (rozpakowanie Tesseracta), a do
 podpisu `signtool.exe` z Windows SDK. Z katalogu repozytorium:
 
 ```powershell
