@@ -31,8 +31,16 @@ class Settings(BaseSettings):
     preload_engine: bool = True
     # Katalog danych aplikacji (baza SQLite z profilami i ustawieniami).
     data_dir: Path = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Anonimizator"
+    # Czas przechowywania plików roboczych (zawierają dane osobowe).
+    retention_hours: int = 24
+    # Maksymalny rozmiar wgrywanego pliku.
+    max_upload_mb: int = 100
     # Katalog ze zbudowanym frontendem (frontend/dist).
     frontend_dist: Path = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+
+    @property
+    def workspace_dir(self) -> Path:
+        return self.data_dir / "robocze"
 
     @property
     def database_url(self) -> str:

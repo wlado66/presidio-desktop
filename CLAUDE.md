@@ -21,7 +21,7 @@ analyzer, anonymizer, image-redactor, structured. Dwa tryby z jednego instalator
 ## Stos technologiczny (nie zmieniaj bez pytania)
 - Python 3.12, `uv` do zależności, FastAPI + uvicorn, Pydantic v2.
 - Presidio jako biblioteki w procesie (`presidio-analyzer`, `presidio-anonymizer`, `presidio-image-redactor`, `presidio-structured`). Bez Dockera.
-- Kolejka zadań: własna, na `concurrent.futures.ProcessPoolExecutor` + stan w SQLite. Bez Redis/Celery.
+- Kolejka zadań: własna, stan w SQLite (tabela `jobs`), bez Redis/Celery. Tryb stanowisko: wątki w procesie (`backend/app/jobs/queue.py`, jeden silnik na proces). Tryb serwer (etap 6): `concurrent.futures.ProcessPoolExecutor` z silnikiem w każdym procesie roboczym.
 - Baza: SQLite przez SQLAlchemy 2 + Alembic. Nigdy nie zapisuj treści dokumentów ani wykrytych wartości PII w bazie ani w logach.
 - Frontend: React 18 + TypeScript + Vite + Fluent UI v9 (`@fluentui/react-components`), tryb jasny/ciemny wg systemu, i18n (`react-i18next`), domyślnie PL, EN do wyboru przez użytkownika (zapamiętane w profilu).
 - Dokumenty: `python-docx`, `openpyxl`, `pdfplumber` (odczyt), `pikepdf` (składanie PDF), `extract-msg`/`email` dla .msg/.eml.
@@ -58,7 +58,7 @@ docs/               instrukcja użytkownika (PL)
 - Dziennik audytu: użytkownik, czas, nazwa pliku, typ operacji, liczby encji wg typu. Bez wartości.
 - Ostrzeżenie w UI: automatyczne wykrywanie nie gwarantuje znalezienia wszystkich danych; zawsze ekran przeglądu przed eksportem.
 - Wszystkie teksty UI przez i18n, żadnych napisów na sztywno.
-- Przed każdym commitem: `uv run ruff check && uv run mypy backend && uv run pytest` oraz `npm run lint && npm test` w `frontend/`.
+- Przed każdym commitem: `uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest` oraz `npm run lint && npm test` w `frontend/`.
 - Pytaj przed: zmianą stosu, dodaniem zależności z licencją copyleft, wysłaniem danych do jakiejkolwiek usługi zewnętrznej.
 
 ## Polskie rozpoznawacze (backend/app/recognizers/pl/)

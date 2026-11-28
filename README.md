@@ -6,7 +6,17 @@ Działa w pełni offline, na pojedynczym stanowisku lub jako serwer dla ok. 10 u
 
 Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
 
-## Stan: Etap 2 (tekst, profile, polskie rozpoznawacze)
+## Stan: Etap 3 (dokumenty, kolejka zadań, wsadowo)
+
+- Ekran **Dokumenty**: DOCX, XLSX, TXT, CSV. Wczytanie (przeciągnij, wybierz albo w oknie aplikacji z dysku), wykrycie danych, przegląd fragmentów z ręcznymi poprawkami, eksport w tym samym formacie.
+- Model **oryginał / plik roboczy / eksport**: oryginał tylko do odczytu (SHA-256 przy wczytaniu i po eksporcie), praca na kopii w `<data_dir>\robocze\<id>\` ze stanem przeglądu `stan.json`, retencja 24 h, eksport jako nowy plik `<nazwa>_zanonimizowany.<ext>` (bez nadpisywania, odmowa zapisu pod ścieżką oryginału), usunięte metadane, kontrola czy w eksporcie nie zostały wykryte wartości.
+- DOCX: treść, tabele, nagłówki, stopki, komentarze, przypisy; zamiana w runach z zachowaniem formatowania; śledzone zmiany są akceptowane przed anonimizacją, autorzy i właściwości usuwane.
+- XLSX: wszystkie arkusze, komórki tekstowe i liczbowe (np. PESEL zapisany jako liczba), komentarze, nazwy arkuszy, właściwości skoroszytu. Formuły nie są zmieniane.
+- Ekran **Przetwarzanie wsadowe**: wiele plików lub folder, profil, folder wyjściowy (nie może być źródłowym) albo ZIP do pobrania, postęp, raport CSV bez wartości.
+- Kolejka zadań: wątki w procesie + stan w tabeli `jobs` (SQLite). W trybie serwer (etap 6) procesy robocze.
+- API: `/api/documents` (upload, open-path, analyze, detections, export), `/api/jobs/{id}`, `/api/batch`.
+
+## Etap 2 (tekst, profile, polskie rozpoznawacze)
 
 - Ekran **Tekst**: wykrywanie danych osobowych, kolorowe podświetlenie, szczegóły wykrycia (rozpoznawacz, wzorzec, wzmocnienie kontekstem, suma kontrolna), usuwanie fałszywych trafień, ręczne dodawanie fragmentów, anonimizacja i kopiowanie wyniku.
 - Ekran **Profile**: 4 profile wbudowane (tylko do odczytu), własne profile z wyborem typów danych, progiem pewności, operatorem domyślnym i operatorami dla typów, listą dozwolonych i zakazanych słów, słowami kontekstowymi; import i eksport YAML.
@@ -56,4 +66,6 @@ cd frontend; npm run lint; npm test
 | `ANONIMIZATOR_LANGUAGES` | `["pl","en"]` | języki analizowanych danych |
 | `ANONIMIZATOR_NLP_CONFIG_FILE` | – | własny YAML silnika NLP Presidio |
 | `ANONIMIZATOR_PRELOAD_ENGINE` | `true` | ładowanie silnika przy starcie |
-| `ANONIMIZATOR_DATA_DIR` | `%LOCALAPPDATA%\Anonimizator` | katalog bazy danych |
+| `ANONIMIZATOR_DATA_DIR` | `%LOCALAPPDATA%\Anonimizator` | katalog bazy danych i plików roboczych |
+| `ANONIMIZATOR_RETENTION_HOURS` | `24` | po ilu godzinach bez zmian usuwać pliki robocze |
+| `ANONIMIZATOR_MAX_UPLOAD_MB` | `100` | maksymalny rozmiar wgrywanego pliku |

@@ -33,6 +33,36 @@ def wait_until_up(url: str, timeout: float = 30.0) -> bool:
     return False
 
 
+class DesktopApi:
+    """Funkcje okna dostępne z interfejsu (window.pywebview.api): natywne okna wyboru plików.
+
+    Ścieżki trafiają potem do backendu, który czyta oryginały wyłącznie do odczytu.
+    """
+
+    def __init__(self) -> None:
+        self.window: object | None = None
+
+    def pick_files(self) -> list[str]:
+        import webview
+
+        if self.window is None:
+            return []
+        result = self.window.create_file_dialog(  # type: ignore[attr-defined]
+            webview.FileDialog.OPEN,
+            allow_multiple=True,
+            file_types=("Dokumenty (*.docx;*.xlsx;*.txt;*.csv)", "Wszystkie pliki (*.*)"),
+        )
+        return list(result or [])
+
+    def pick_folder(self) -> str | None:
+        import webview
+
+        if self.window is None:
+            return None
+        result = self.window.create_file_dialog(webview.FileDialog.FOLDER)  # type: ignore[attr-defined]
+        return result[0] if result else None
+
+
 def main() -> None:
     """Punkt wejścia trybu stanowiskowego: `anonimizator`."""
     import webview  # pywebview; na Windows 11 używa WebView2 (Edge Chromium)
@@ -49,7 +79,10 @@ def main() -> None:
     if not wait_until_up(url):
         raise SystemExit("Backend nie uruchomił się w wyznaczonym czasie.")
 
-    webview.create_window("Anonimizator", url, width=1280, height=820, min_size=(960, 640))
+    api = DesktopApi()
+    api.window = webview.create_window(
+        "Anonimizator", url, width=1280, height=820, min_size=(960, 640), js_api=api
+    )
     webview.start(gui="edgechromium")
     server.should_exit = True
     thread.join(timeout=5)
