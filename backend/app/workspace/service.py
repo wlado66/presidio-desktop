@@ -337,10 +337,49 @@ class Workspace:
         suffix = handler.export_suffix(copy)
         if suffix:
             name = str(Path(name).with_suffix(suffix))
+
+        def write(local: Path) -> set[str]:
+            handler.write_spans(copy, local, replacements, spans)
+            return protected
+
+        return self._export_with(item, name, write, target_dir, note)
+
+    def export_with(
+        self,
+        item_id: str,
+        owner: str,
+        write: Callable[[Path, Path], set[str]],
+        target_dir: Path | None = None,
+        note: list[str] | None = None,
+    ) -> tuple[WorkItem, ExportInfo, Path]:
+        """Eksport przygotowany przez inny moduł (np. dane tabelaryczne).
+
+        ``write(kopia, wynik)`` zapisuje wynik i zwraca wartości, które nie mogą w nim zostać.
+        """
+        item = self.get(item_id, owner)
+        copy = self.copy_path(item)
+        return self._export_with(
+            item,
+            files.export_name(item.filename),
+            lambda local: write(copy, local),
+            target_dir,
+            note,
+        )
+
+    def _export_with(
+        self,
+        item: WorkItem,
+        name: str,
+        write: Callable[[Path], set[str]],
+        target_dir: Path | None,
+        note: list[str] | None,
+    ) -> tuple[WorkItem, ExportInfo, Path]:
+        copy = self.copy_path(item)
+        handler = handler_for(copy)
         out_dir = self.export_dir(item)
         out_dir.mkdir(exist_ok=True)
         local = files.unique_path(out_dir, name)
-        handler.write_spans(copy, local, replacements, spans)
+        protected = write(local)
 
         note_path: Path | None = None
         if note and not handler.append_note(local, note):
@@ -375,8 +414,8 @@ class Workspace:
             note_file=note_path.name if note_path else None,
             note_values=note_values,
         )
-        with self.lock(item_id):
-            fresh = self.get(item_id, owner)
+        with self.lock(item.id):
+            fresh = self.get(item.id, item.owner)
             fresh.exports.append(info)
             self.save(fresh)
         return fresh, info, local

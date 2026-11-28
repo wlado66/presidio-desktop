@@ -7,6 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.tables.models import TablesState
 from app.text.service import Detection
 
 
@@ -51,6 +52,7 @@ class WorkItem(BaseModel):
     segments: list[SegmentState] = Field(default_factory=list)
     exports: list[ExportInfo] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    tables: TablesState | None = None  # ekran „Dane tabelaryczne”
 
 
 class WorkItemSummary(BaseModel):

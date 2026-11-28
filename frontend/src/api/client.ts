@@ -337,3 +337,83 @@ export function triggerDownload(url: string) {
   a.click();
   a.remove();
 }
+
+// --- Dane tabelaryczne -------------------------------------------------------------
+export interface ColumnInfo {
+  index: number;
+  name: string;
+  entity: string | null;
+  source: 'values' | 'header' | null;
+  share: number;
+  filled: number;
+}
+
+export interface TableInfo {
+  index: number;
+  sheet: string;
+  rows: number;
+  columns: ColumnInfo[];
+  preview: string[][];
+}
+
+export interface ColumnRule {
+  table: number;
+  column: number;
+  entity: string;
+  operator: OperatorConfig;
+}
+
+export interface TablesState {
+  profile_id: number | null;
+  tables: TableInfo[];
+  rules: ColumnRule[];
+}
+
+export interface TablesView {
+  item_id: string;
+  filename: string;
+  state: TablesState | null;
+}
+
+export const TABLE_EXTENSIONS = ['.csv', '.xlsx'];
+
+export const tablesApi = {
+  get: (id: string) => request<TablesView>(`/api/tables/${id}`),
+  analyze: (id: string, profileId: number) =>
+    request<Job>(`/api/tables/${id}/analyze`, json('POST', { profile_id: profileId })),
+  saveRules: (id: string, rules: ColumnRule[]) =>
+    request<TablesView>(`/api/tables/${id}/rules`, json('PUT', { rules })),
+  preview: (id: string, rules: ColumnRule[], encryptionKey?: string) =>
+    request<{ tables: { index: number; rows: string[][] }[] }>(
+      `/api/tables/${id}/preview`,
+      json('POST', { rules, encryption_key: encryptionKey || null }),
+    ),
+  export: (
+    id: string,
+    rules: ColumnRule[],
+    opts: { encryptionKey?: string; targetDir?: string; note?: NoteOptions | null },
+  ) =>
+    request<{ export: ExportInfo; download_url: string }>(
+      `/api/tables/${id}/export`,
+      json('POST', {
+        rules,
+        encryption_key: opts.encryptionKey || null,
+        target_dir: opts.targetDir ?? null,
+        note: opts.note ?? null,
+      }),
+    ),
+};
+
+// --- Deanonimizacja ----------------------------------------------------------------
+export interface DeanonymizeResult {
+  text: string;
+  items: { start: number; end: number; text: string }[];
+  candidates: number;
+  failed: number;
+}
+
+export const deanonymizeApi = {
+  permissions: () => request<{ permissions: string[] }>('/api/permissions'),
+  run: (text: string, key: string) =>
+    request<DeanonymizeResult>('/api/deanonymize', json('POST', { text, key })),
+};

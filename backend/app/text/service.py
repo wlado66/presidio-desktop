@@ -121,7 +121,7 @@ def _to_detection(result: RecognizerResult, text: str) -> Detection:
     )
 
 
-def _operator(config: OperatorConfig, encryption_key: str | None) -> PresidioOperator:
+def operator_config(config: OperatorConfig, encryption_key: str | None) -> PresidioOperator:
     params: dict[str, Any] = dict(config.params)
     if config.type == "encrypt":
         if not encryption_key:
@@ -142,9 +142,9 @@ def anonymize(
     for d in detections:
         if d.end > len(text) or d.start >= d.end:
             raise ValueError("Zakres wykrycia wykracza poza tekst.")
-    operators = {"DEFAULT": _operator(profile.default_operator, encryption_key)}
+    operators = {"DEFAULT": operator_config(profile.default_operator, encryption_key)}
     for entity, config in profile.operators.items():
-        operators[entity] = _operator(config, encryption_key)
+        operators[entity] = operator_config(config, encryption_key)
     results = [RecognizerResult(d.entity_type, d.start, d.end, d.score) for d in detections]
     engine_result = anonymizer.anonymize(text=text, analyzer_results=results, operators=operators)  # type: ignore[arg-type]
     items = [

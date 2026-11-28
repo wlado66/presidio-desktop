@@ -30,3 +30,22 @@ def get_owner() -> str:
     W trybie serwerowym (etap 6) zwróci login z AD.
     """
     return "local"
+
+
+def get_permissions(request: Request) -> set[str]:
+    """Uprawnienia bieżącego użytkownika.
+
+    Tryb stanowiskowy: użytkownik lokalny ma wszystkie. Tryb serwerowy: role z grup AD
+    (etap 6); do tego czasu deanonimizacja jest w nim niedostępna.
+    """
+    from app.core.config import Mode, Settings
+
+    settings: Settings = request.app.state.settings
+    if settings.mode == Mode.STATION:
+        return {"anonymize", "deanonymize", "admin"}
+    return {"anonymize"}
+
+
+def require_deanonymize(request: Request) -> None:
+    if "deanonymize" not in get_permissions(request):
+        raise HTTPException(403, detail="Deanonimizacja wymaga uprawnienia do odszyfrowania.")

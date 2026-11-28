@@ -20,13 +20,11 @@ import {
 } from '@fluentui/react-components';
 import {
   ArrowDownloadRegular,
-  CheckmarkCircleRegular,
   DeleteRegular,
   DocumentLockRegular,
   DocumentRegular,
   FolderOpenRegular,
   ShieldCheckmarkRegular,
-  WarningRegular,
 } from '@fluentui/react-icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -41,6 +39,7 @@ import {
   type WorkItem,
   type WorkItemSummary,
 } from '../api/client';
+import { ExportChecks } from '../components/ExportChecks';
 import { NoteEditor, noteForExport, useNoteOptions } from '../components/NoteEditor';
 import { SegmentReview } from '../components/SegmentReview';
 import { pickFiles, pickFolder, useDesktop } from '../desktop';
@@ -75,8 +74,6 @@ const useStyles = makeStyles({
   },
   mono: { fontFamily: tokens.fontFamilyMonospace, wordBreak: 'break-all' },
   row: { display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-end' },
-  ok: { color: tokens.colorPaletteGreenForeground1 },
-  warn: { color: tokens.colorPaletteRedForeground1 },
 });
 
 function formatDate(iso: string, lang: string) {
@@ -388,44 +385,7 @@ export function DocumentsPage() {
                         {t('documents.export_download', { name: lastExport.info.filename })}
                       </Button>
                     )}
-                    <Caption1
-                      className={lastExport.info.original_unchanged ? styles.ok : styles.warn}
-                    >
-                      {lastExport.info.original_unchanged ? (
-                        <CheckmarkCircleRegular />
-                      ) : (
-                        <WarningRegular />
-                      )}{' '}
-                      {lastExport.info.original_unchanged
-                        ? t('documents.verified_original')
-                        : t('documents.original_changed')}
-                    </Caption1>
-                    <Caption1
-                      className={lastExport.info.leaked_values === 0 ? styles.ok : styles.warn}
-                    >
-                      {lastExport.info.leaked_values === 0 ? (
-                        <CheckmarkCircleRegular />
-                      ) : (
-                        <WarningRegular />
-                      )}{' '}
-                      {lastExport.info.leaked_values === 0
-                        ? t('documents.no_leaks')
-                        : t('documents.leaks', { count: lastExport.info.leaked_values })}
-                    </Caption1>
-                    {lastExport.info.note_added && (
-                      <Caption1 className={lastExport.info.note_values ? styles.warn : styles.ok}>
-                        {lastExport.info.note_values ? (
-                          <WarningRegular />
-                        ) : (
-                          <CheckmarkCircleRegular />
-                        )}{' '}
-                        {lastExport.info.note_values
-                          ? t('note.values_in_note', { count: lastExport.info.note_values })
-                          : lastExport.info.note_file
-                            ? t('note.added_file')
-                            : t('note.added')}
-                      </Caption1>
-                    )}
+                    <ExportChecks info={lastExport.info} />
                     {lastExport.info.note_file && !lastExport.info.saved_to && (
                       <Button
                         size="small"
