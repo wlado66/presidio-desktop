@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_engines, get_owner, get_session
 from app.core.config import Mode, Settings
+from app.documents import ocr
 from app.documents.base import UnsupportedFormatError
 from app.documents.footnote import NoteError, NoteOptions, render_note
 from app.documents.registry import SUPPORTED_EXTENSIONS
@@ -110,6 +111,7 @@ class DocumentsInfo(BaseModel):
     mode: Mode
     retention_hours: int
     max_upload_mb: int
+    ocr_available: bool
 
 
 @router.get("/documents/info", response_model=DocumentsInfo)
@@ -120,6 +122,7 @@ def documents_info(request: Request) -> DocumentsInfo:
         mode=s.mode,
         retention_hours=s.retention_hours,
         max_upload_mb=s.max_upload_mb,
+        ocr_available=ocr.available(),
     )
 
 

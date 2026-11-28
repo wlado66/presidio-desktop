@@ -4,6 +4,8 @@ from pathlib import Path
 
 from app.documents.base import DocumentHandler, UnsupportedFormatError
 from app.documents.docx_files import DocxHandler
+from app.documents.image_files import ImageHandler
+from app.documents.pdf_redact import PdfHandler
 from app.documents.text_files import CsvHandler, TxtHandler
 from app.documents.xlsx_files import XlsxHandler
 from app.documents.xml_files import XmlHandler
@@ -15,6 +17,8 @@ FILE_HANDLERS: list[DocumentHandler] = [
     TxtHandler(),
     CsvHandler(),
     XmlHandler(),
+    PdfHandler(),
+    ImageHandler(),
 ]
 
 

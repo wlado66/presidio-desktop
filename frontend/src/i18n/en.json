@@ -189,7 +189,8 @@
     "select_item": "Select a file from the list or open a new one.",
     "saving": "Saving…",
     "exporting": "Exporting…",
-    "warnings": "Notes about this file:"
+    "warnings": "Notes about this file:",
+    "ocr_missing": "Tesseract OCR is missing: scanned PDFs and images cannot be read. PDFs with a text layer work normally."
   },
   "batch": {
     "source": "Source files",

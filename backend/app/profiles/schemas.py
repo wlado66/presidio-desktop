@@ -67,4 +67,24 @@ BUILTIN_PROFILES: list[ProfileData] = [
         description="Zastępuje dane skrótem SHA-256: te same dane dają ten sam skrót.",
         default_operator=OperatorConfig(type="hash", params={"hash_type": "sha256"}),
     ),
+    ProfileData(
+        name="Akty prawne",
+        description=(
+            "Do zarządzeń, uchwał i uzasadnień przed publikacją w BIP: dane osób fizycznych, "
+            "bez dat, kwot, nazw miejscowości i instytucji, które w aktach są jawne."
+        ),
+        entities=[
+            "PERSON",
+            "PL_PESEL",
+            "PL_ID_CARD",
+            "PL_PASSPORT",
+            "PL_DRIVER_LICENSE",
+            "PL_NRB",
+            "IBAN_CODE",
+            "EMAIL_ADDRESS",
+            "PHONE_NUMBER",
+            "PL_VEHICLE_REGISTRATION",
+        ],
+        score_threshold=0.5,
+    ),
 ]

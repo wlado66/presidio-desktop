@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     retention_hours: int = 24
     # Maksymalny rozmiar wgrywanego pliku.
     max_upload_mb: int = 100
+    # OCR (Tesseract, lokalnie): ścieżka do tesseract.exe (puste = z PATH) i języki.
+    tesseract_cmd: str | None = None
+    ocr_languages: str = "pol+eng"
+    ocr_dpi: int = 300
     # Katalog ze zbudowanym frontendem (frontend/dist).
     frontend_dist: Path = Path(__file__).resolve().parents[3] / "frontend" / "dist"
 

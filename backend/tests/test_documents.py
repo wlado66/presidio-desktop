@@ -164,4 +164,37 @@ def test_csv_semicolon(tmp_path: Path) -> None:
 
 def test_unsupported_format() -> None:
     with pytest.raises(UnsupportedFormatError):
-        handler_for("plik.pdf")
+        handler_for("plik.odt")
+
+
+def test_propagate_detections_marks_other_occurrences() -> None:
+    from app.text.service import Detection
+    from app.workspace.models import SegmentState
+    from app.workspace.service import propagate_detections
+
+    segs = [
+        SegmentState(
+            id="a",
+            location="1",
+            text="Wniosek Ewa Malinska.",
+            detections=[Detection(entity_type="PERSON", start=8, end=20, score=0.85)],
+        ),
+        SegmentState(
+            id="b",
+            location="2",
+            text="EWA MALINSKA\nKIEROWNIK\nEWA MALINSKA",
+            detections=[Detection(entity_type="PERSON", start=0, end=12, score=0.85)],
+        ),
+        SegmentState(id="c", location="3", text="Ewa Malinskaya to inna osoba.", detections=[]),
+        SegmentState(
+            id="d",
+            location="4",
+            text="MIASTA TESTOWO. Testowo Testowo Testowo TESTOWO TESTOWO TESTOWO TESTOWO",
+            detections=[Detection(entity_type="PERSON", start=7, end=14, score=0.85)],
+        ),
+    ]
+    assert propagate_detections(segs) == 1  # TESTOWO: wykryte w 1 z 5 wystąpień – pomijamy
+    d = segs[1].detections[1]
+    assert segs[1].text[d.start : d.end] == "EWA MALINSKA" and d.entity_type == "PERSON"
+    assert d.explanation is not None and d.explanation.recognizer == "Powtórzenie w pliku"
+    assert segs[2].detections == []  # tylko całe słowa

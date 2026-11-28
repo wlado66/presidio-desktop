@@ -270,6 +270,7 @@ export interface DocumentsInfo {
   mode: 'station' | 'server';
   retention_hours: number;
   max_upload_mb: number;
+  ocr_available: boolean;
 }
 
 export const documentsApi = {

@@ -111,7 +111,7 @@ def test_export_refuses_workspace_folder(ready_client: TestClient, tmp_path: Pat
 
 
 def test_unsupported_upload(ready_client: TestClient) -> None:
-    resp = ready_client.post("/api/documents/upload", files={"files": ("skan.pdf", b"%PDF")})
+    resp = ready_client.post("/api/documents/upload", files={"files": ("skan.odt", b"PK")})
     assert resp.status_code == 415
 
 
@@ -125,7 +125,7 @@ def test_batch_folder_writes_exports_and_report(ready_client: TestClient, tmp_pa
     source_dir.mkdir()
     make_contract(source_dir / "a.docx")
     (source_dir / "b.txt").write_text(f"PESEL {PESEL}", encoding="utf-8")
-    (source_dir / "pomin.pdf").write_bytes(b"%PDF")
+    (source_dir / "pomin.odt").write_bytes(b"PK")
     out_dir = tmp_path / "wyniki"
     out_dir.mkdir()
 

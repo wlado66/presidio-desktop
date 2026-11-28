@@ -300,6 +300,11 @@ export function DocumentsPage() {
         />
       </div>
 
+      {info && !info.ocr_available && (
+        <MessageBar intent="warning" layout="multiline">
+          <MessageBarBody>{t('documents.ocr_missing')}</MessageBarBody>
+        </MessageBar>
+      )}
       {error && (
         <MessageBar intent="error" layout="multiline">
           <MessageBarBody>{error}</MessageBarBody>

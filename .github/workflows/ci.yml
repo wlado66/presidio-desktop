@@ -15,6 +15,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      - name: Tesseract OCR (pol+eng) do testów skanów i obrazów
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-pol
       - run: uv sync
       - run: uv run ruff check .
       - run: uv run ruff format --check .

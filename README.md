@@ -6,7 +6,18 @@ Działa w pełni offline, na pojedynczym stanowisku lub jako serwer dla ok. 10 u
 
 Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
 
-## Stan: Etap 3b (przypis o wyłączeniu jawności, archiwa ZIP/ZIPX)
+## Stan: Etap 4 (PDF tekstowe i skany, obrazy)
+
+- **PDF tekstowy**: prawdziwa redakcja (PyMuPDF), usuwany jest tylko tekst i fragmenty obrazów/grafiki pod polami redakcji; reszta strony pozostaje zaznaczalna i przeszukiwalna. Test obowiązkowy: pdfplumber nie znajduje w wyniku żadnej zredagowanej wartości.
+- **Skan PDF**: rozpoznanie per strona (strona bez warstwy tekstowej = skan), OCR Tesseract `pol+eng`, zamalowanie PII na obrazie strony i nowa warstwa tekstu z OCR już bez danych osobowych. Strony mieszane obsługiwane osobno.
+- Zawsze usuwane: metadane, załączniki, adnotacje, formularze, JavaScript; zapis bez trybu przyrostowego. Przypis o wyłączeniu jawności na końcu ostatniej strony albo na nowej stronie.
+- **Obrazy** PNG/JPG/TIFF/BMP: OCR, czarne prostokąty w miejscach PII, zapis bez EXIF.
+- Paczki Legislatora: eksport zawiera teraz także PDF-y (akt, uzasadnienie, załączniki).
+- Redakcja korzysta z dokładnych zakresów wykryć; inne wystąpienia wykrytej wartości w pliku są dodawane jako „Powtórzenie w pliku” (wartość ≥ 4 znaki, wielkość liter ma znaczenie; pomijane, gdy wartość wykryto w mniej niż 25% wystąpień).
+- Nowy wbudowany profil **„Akty prawne”** (do publikacji w BIP): osoby i identyfikatory, bez adresów, dat i nazw instytucji.
+- Brak Tesseracta: ekran Dokumenty pokazuje ostrzeżenie, PDF tekstowe działają dalej. Ograniczenia: obrazy osadzone w PDF tekstowym nie są OCR-owane; DICOM później.
+
+## Etap 3b (przypis o wyłączeniu jawności, archiwa ZIP/ZIPX)
 
 - **Przypis przy eksporcie** (pojedynczym i wsadowym, domyślnie wyłączony): osoba dokonująca wyłączenia + podstawa prawna (art. 5 ust. 2 UDIP – prywatność / tajemnica przedsiębiorcy, art. 5 ust. 1 – tajemnica ustawowa), zgodnie z art. 8 ust. 5. Opcjonalny przypis własny wpisany ręcznie (np. art. 24i ust. 1 ustawy o samorządzie gminnym), z możliwością zapisania pod nazwą. Ustawienia przypisu zapamiętywane dla użytkownika.
 - Miejsce przypisu: DOCX – akapity na końcu, XLSX – arkusz „Wyłączenie jawności”, TXT – koniec pliku, CSV – osobny plik `<nazwa>_wylaczenie_jawnosci.txt`. Kontrola wycieków liczy przypis osobno.
@@ -78,3 +89,6 @@ cd frontend; npm run lint; npm test
 | `ANONIMIZATOR_DATA_DIR` | `%LOCALAPPDATA%\Anonimizator` | katalog bazy danych i plików roboczych |
 | `ANONIMIZATOR_RETENTION_HOURS` | `24` | po ilu godzinach bez zmian usuwać pliki robocze |
 | `ANONIMIZATOR_MAX_UPLOAD_MB` | `100` | maksymalny rozmiar wgrywanego pliku |
+| `ANONIMIZATOR_TESSERACT_CMD` | – (z `PATH`) | ścieżka do `tesseract.exe` (np. `C:\Program Files\Tesseract-OCR\tesseract.exe`) |
+| `ANONIMIZATOR_OCR_LANGUAGES` | `pol+eng` | języki OCR Tesseracta |
+| `ANONIMIZATOR_OCR_DPI` | `300` | rozdzielczość renderowania skanów do OCR |
