@@ -6,7 +6,15 @@ Działa w pełni offline, na pojedynczym stanowisku lub jako serwer dla ok. 10 u
 
 Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
 
-## Stan: Etap 7 (instalator Windows, instrukcje)
+## Po etapie 7: przegląd wykryć (PR #9)
+
+- **Lista wykryć z polami wyboru** na ekranach Tekst i Dokumenty (wspólny komponent `DetectionTable`): przy każdym wykryciu checkbox (domyślnie zaznaczony), typ, fragment, miejsce (strona, akapit, arkusz) i pewność. Filtr „Typ danych”, „Zaznacz wszystkie” / „Odznacz wszystkie” (dla wszystkich typów albo wybranego w filtrze) i licznik zaznaczonych.
+- Odznaczone wykrycie zostaje na liście (pole `excluded` w `stan.json`), ale **nie jest anonimizowane**. Eksport (DOCX, XLSX, PDF tekstowy i skan, zipx, także z przypisem) obejmuje tylko zaznaczone wykrycia i ręczne dodatki. W podglądzie odznaczone są przekreślone.
+- Wybór zostaje po przełączeniu pliku i po odświeżeniu okna. Wsad nie analizuje od nowa pliku już przejrzanego tym samym profilem.
+- Liczniki wykryć i dziennik audytu liczą tylko zaznaczone wykrycia.
+- API: `PUT /api/documents/{id}/selection` (`{"included": true|false, "entity_types": [...] | null}`), pole `excluded` w wykryciach (`/api/documents/{id}/detections`, `/api/text/anonymize`).
+
+## Etap 7 (instalator Windows, instrukcje)
 
 - **Instalator Inno Setup** (`installer/anonimizator.iss`) budowany skryptem `installer/build.ps1`: przenośny Python 3.12, koła zależności dla Windows x64, modele spaCy, Tesseract OCR (UB Mannheim) z językiem polskim, WinSW. Pobieranie tylko przy budowaniu; zainstalowana aplikacja działa offline.
 - Kreator: składniki (model polski zawsze, angielski i OCR opcjonalnie), **tryb** stanowisko / serwer, port i certyfikat TLS, Active Directory (adres, domena, DN, CA, grupy ról), opcjonalne konto awaryjne administratora (hasło zapisywane tylko jako skrót argon2). Polski i angielski kreator. Cicha instalacja z parametrami (`/MODE=server /PORT=… /LDAPURL=…`).
@@ -63,11 +71,11 @@ Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
 - XLSX: wszystkie arkusze, komórki tekstowe i liczbowe (np. PESEL zapisany jako liczba), komentarze, nazwy arkuszy, właściwości skoroszytu. Formuły nie są zmieniane.
 - Ekran **Przetwarzanie wsadowe**: wiele plików lub folder, profil, folder wyjściowy (nie może być źródłowym) albo ZIP do pobrania, postęp, raport CSV bez wartości.
 - Kolejka zadań: wątki w procesie + stan w tabeli `jobs` (SQLite). W trybie serwer (etap 6) procesy robocze.
-- API: `/api/documents` (upload, open-path, analyze, detections, export), `/api/jobs/{id}`, `/api/batch`.
+- API: `/api/documents` (upload, open-path, analyze, detections, selection, export), `/api/jobs/{id}`, `/api/batch`.
 
 ## Etap 2 (tekst, profile, polskie rozpoznawacze)
 
-- Ekran **Tekst**: wykrywanie danych osobowych, kolorowe podświetlenie, szczegóły wykrycia (rozpoznawacz, wzorzec, wzmocnienie kontekstem, suma kontrolna), usuwanie fałszywych trafień, ręczne dodawanie fragmentów, anonimizacja i kopiowanie wyniku.
+- Ekran **Tekst**: wykrywanie danych osobowych, kolorowe podświetlenie, szczegóły wykrycia (rozpoznawacz, wzorzec, wzmocnienie kontekstem, suma kontrolna), usuwanie fałszywych trafień (później także odznaczanie, zob. „Po etapie 7”), ręczne dodawanie fragmentów, anonimizacja i kopiowanie wyniku.
 - Ekran **Profile**: 4 profile wbudowane (tylko do odczytu), własne profile z wyborem typów danych, progiem pewności, operatorem domyślnym i operatorami dla typów, listą dozwolonych i zakazanych słów, słowami kontekstowymi; import i eksport YAML.
 - **Polskie rozpoznawacze** (`backend/app/recognizers/pl`): NIP, REGON, dowód osobisty, paszport, NRB, KRS, kod pocztowy, nr rejestracyjny, prawo jazdy, telefon PL (obok PESEL z Presidio).
 - API: `/api/profiles` (CRUD, `/import`, `/{id}/export`), `/api/entities`, `/api/text/analyze`, `/api/text/anonymize`.
