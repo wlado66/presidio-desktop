@@ -50,7 +50,11 @@ class DesktopApi:
         result = self.window.create_file_dialog(  # type: ignore[attr-defined]
             webview.FileDialog.OPEN,
             allow_multiple=True,
-            file_types=("Dokumenty (*.docx;*.xlsx;*.txt;*.csv)", "Wszystkie pliki (*.*)"),
+            file_types=(
+                "Dokumenty (*.docx;*.xlsx;*.pdf;*.zipx;*.zip;*.txt;*.csv;*.xml)",
+                "Obrazy (*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.bmp)",
+                "Wszystkie pliki (*.*)",
+            ),
         )
         return list(result or [])
 

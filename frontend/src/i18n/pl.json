@@ -189,7 +189,8 @@
     "select_item": "Wybierz plik z listy albo otwórz nowy.",
     "saving": "Zapisywanie…",
     "exporting": "Eksportowanie…",
-    "warnings": "Uwagi do pliku:"
+    "warnings": "Uwagi do pliku:",
+    "ocr_missing": "Brak programu Tesseract OCR: skany PDF i obrazy nie zostaną odczytane. PDF z warstwą tekstu działają normalnie."
   },
   "batch": {
     "source": "Pliki źródłowe",

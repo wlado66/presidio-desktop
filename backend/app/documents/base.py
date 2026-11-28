@@ -6,6 +6,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 
+Span = tuple[int, int, str]  # [początek, koniec) w tekście segmentu + tekst zastępczy
+
 
 class UnsupportedFormatError(ValueError):
     """Format pliku nie jest obsługiwany."""
@@ -42,6 +44,20 @@ class DocumentHandler(ABC):
         Dla formatów z formatowaniem (DOCX) wartości to pełny nowy tekst segmentu,
         a handler sam rozkłada zmiany na fragmenty formatowania.
         """
+
+    def write_spans(
+        self,
+        source: Path,
+        target: Path,
+        replacements: dict[str, str],
+        spans: dict[str, list[Span]],
+    ) -> None:
+        """Zapis, gdy znane są dokładne zakresy wykryć (początek, koniec, tekst zastępczy).
+
+        Formaty z redakcją (PDF, obrazy) zakrywają dokładnie te zakresy; pozostałe
+        używają pełnego nowego tekstu segmentu.
+        """
+        self.write(source, target, replacements)
 
     def append_note(self, path: Path, lines: list[str]) -> bool:
         """Dopisuje przypis do gotowego eksportu (plik aplikacji, nie oryginał).

@@ -11,6 +11,7 @@ from app.api import documents, notes, profiles, system, text
 from app.core.config import Settings, get_settings
 from app.core.offline import enforce_offline
 from app.db.session import Database, run_migrations
+from app.documents import ocr
 from app.engines.presidio_engine import PresidioEngines
 from app.jobs.queue import JobQueue
 from app.profiles.service import seed_builtin
@@ -41,6 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/api/openapi.json",
     )
     app.state.settings = settings
+    ocr.configure(settings.tesseract_cmd, settings.ocr_languages, settings.ocr_dpi)
     app.state.engines = PresidioEngines(settings.languages, settings.nlp_config_file)
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     app.state.db = Database(settings.database_url)

@@ -25,7 +25,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
-from app.documents.base import DocumentHandler, Segment, UnsupportedFormatError
+from app.documents.base import DocumentHandler, Segment, Span, UnsupportedFormatError
 
 MAX_MEMBERS = 2000
 MAX_TOTAL_SIZE = 1024 * 1024 * 1024  # 1 GB po rozpakowaniu
@@ -177,6 +177,11 @@ class ZipHandler(DocumentHandler):
         with self._open(source) as (zf, tmp):
             legislator = self.is_legislator(zf)
             for i, info, handler in self._members(zf):
+                path = self._extract(zf, i, info, tmp)
+                try:
+                    inner = handler.extract(path)
+                except Exception:  # noqa: BLE001, S112 – uszkodzony: pomijamy (opis w uwagach)
+                    continue
                 label = info.filename
                 if legislator:
                     label = self._legislator_role(set(zf.namelist()), info.filename) or label
@@ -184,8 +189,7 @@ class ZipHandler(DocumentHandler):
                     segments.append(
                         Segment(f"{i}/name", f"{label}: nazwa pliku", self._name_text(info))
                     )
-                path = self._extract(zf, i, info, tmp)
-                for seg in handler.extract(path):
+                for seg in inner:
                     segments.append(Segment(f"{i}/{seg.id}", f"{label}: {seg.location}", seg.text))
         return segments
 
@@ -213,7 +217,14 @@ class ZipHandler(DocumentHandler):
                     )
                 else:
                     path = self._extract(zf, i, info, tmp)
-                    out += [f"{info.filename}: {w}" for w in handler.warnings(path)]
+                    try:
+                        handler.extract(path)
+                        out += [f"{info.filename}: {w}" for w in handler.warnings(path)]
+                    except Exception as exc:  # noqa: BLE001
+                        out.append(
+                            f"Pominięto (nie udało się odczytać, nie trafi do eksportu): "
+                            f"{info.filename} – {exc}"
+                        )
         return out
 
     # --- zapis --------------------------------------------------------------------
@@ -232,7 +243,10 @@ class ZipHandler(DocumentHandler):
             for i, info, handler in self._members(zf):
                 src = self._extract(zf, i, info, tmp)
                 dst = src.with_name(f"out{src.name}")
-                name = member(i, info, handler, src, dst)
+                try:
+                    name = member(i, info, handler, src, dst)
+                except Exception:  # noqa: BLE001, S112 – nie zapisujemy nieprzetworzonego pliku
+                    continue
                 base, n = name, 2
                 while name.lower() in used:
                     p = PurePosixPath(base)
@@ -244,6 +258,15 @@ class ZipHandler(DocumentHandler):
                 out.writestr(name, "﻿" + text)
 
     def write(self, source: Path, target: Path, replacements: dict[str, str]) -> None:
+        self.write_spans(source, target, replacements, {})
+
+    def write_spans(
+        self,
+        source: Path,
+        target: Path,
+        replacements: dict[str, str],
+        spans: dict[str, list[Span]],
+    ) -> None:
         def member(
             i: int, info: zipfile.ZipInfo, handler: DocumentHandler, src: Path, dst: Path
         ) -> str:
@@ -253,7 +276,11 @@ class ZipHandler(DocumentHandler):
                 for k, v in replacements.items()
                 if k.startswith(prefix) and k != f"{i}/name"
             }
-            handler.write(src, dst, inner)  # zawsze: czyści też metadane
+            inner_spans = {k[len(prefix) :]: v for k, v in spans.items() if k.startswith(prefix)}
+            if inner_spans:
+                handler.write_spans(src, dst, inner, inner_spans)
+            else:
+                handler.write(src, dst, inner)  # zawsze: czyści też metadane
             fixed = self._legislator_role(names, info.filename) if legislator else None
             name = fixed or info.filename.replace("\\", "/")
             new_name = None if fixed else replacements.get(f"{i}/name")
@@ -290,7 +317,10 @@ class ZipHandler(DocumentHandler):
             for info in zf.infolist():
                 texts.append(info.filename)
             for i, info, handler in self._members(zf):
-                texts.append(handler.all_text(self._extract(zf, i, info, tmp)))
+                try:
+                    texts.append(handler.all_text(self._extract(zf, i, info, tmp)))
+                except Exception:  # noqa: BLE001, S112
+                    continue
         return "\n".join(texts)
 
 

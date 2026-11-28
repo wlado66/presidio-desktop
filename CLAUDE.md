@@ -112,7 +112,7 @@ Ustawa z dnia 6 września 2001 r. o dostępie do informacji publicznej (Dz. U. z
 2. Ekran Tekst + profile + polskie rozpoznawacze.
 3. Dokumenty DOCX + XLSX (+ TXT/CSV) + kolejka zadań + wsadowo, z modelem oryginał / plik roboczy / eksport.
    3b. Archiwa .zipx z Legislatora + przypis o wyłączeniu jawności (art. 8 ust. 5 i art. 5 UDIP). PDF otrzymuje przypis w etapie 4.
-4. PDF tekstowe i skany, obrazy (OCR). DICOM później, jeśli będzie potrzebny.
+4. PDF tekstowe i skany, obrazy (OCR). DICOM później, jeśli będzie potrzebny. Zrobione: `pdf_redact.py`, `ocr.py`, `image_files.py`; `presidio-image-redactor` i `pikepdf` jeszcze nieużyte (wystarcza PyMuPDF + pytesseract). Redakcja wg dokładnych zakresów (`write_spans`), propagacja powtórzeń wykrytych wartości (`propagate_detections` w `workspace/service.py`: ≥ 4 znaki, wielkość liter, próg 25% wykrytych wystąpień).
 5. Dane tabelaryczne (structured), deanonimizacja.
 6. Tryb serwerowy: usługa, HTTPS, logowanie AD (LDAPS + grupy → role), audyt.
 7. Instalator Inno Setup (wybór trybu, modeli, portu, konta admina), podpis, instrukcja użytkownika.

@@ -17,6 +17,10 @@ dependencies = [
     "python-docx>=1.2",
     "openpyxl>=3.1",
     "python-multipart>=0.0.9",
+    "pymupdf>=1.25",
+    "pdfplumber>=0.11",
+    "pytesseract>=0.3.13",
+    "pillow>=11",
 ]
 
 [project.scripts]
@@ -62,6 +66,11 @@ strict = true
 mypy_path = "backend"
 packages = ["app"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# PyMuPDF nie ma pełnych adnotacji typów.
+module = ["app.documents.pdf_redact"]
+disallow_untyped_calls = false
 
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]

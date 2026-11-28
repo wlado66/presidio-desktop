@@ -10,15 +10,18 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from presidio_analyzer import AnalyzerEngine
 from presidio_anonymizer import AnonymizerEngine
 
+from app.documents.base import Span
 from app.documents.footnote import note_file_name
 from app.documents.registry import handler_for
 from app.profiles.schemas import ProfileData
@@ -29,6 +32,81 @@ from app.workspace.models import ExportInfo, SegmentState, WorkItem, WorkItemSum
 STATE_FILE = "stan.json"
 COPY_STEM = "kopia"
 EXPORT_DIR = "eksport"
+
+
+def _spans(detections: list[text_service.Detection], items: list[Any]) -> list[Span]:
+    """Zakresy wykryć w tekście segmentu z tekstem zastępczym (do redakcji PDF i obrazów).
+
+    Anonimizator łączy nakładające się wykrycia, więc łączymy je tak samo; gdy liczba
+    się zgadza, tekst zastępczy bierzemy z wyników anonimizatora (kolejność wg pozycji).
+    """
+    merged: list[list[int]] = []
+    for d in sorted(detections, key=lambda d: (d.start, d.end)):
+        if merged and d.start < merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], d.end)
+        else:
+            merged.append([d.start, d.end])
+    labels = [i.text for i in items] if len(items) == len(merged) else [""] * len(merged)
+    return [(a, b, label) for (a, b), label in zip(merged, labels, strict=True)]
+
+
+MIN_PROPAGATED_LEN = 4
+MIN_DETECTED_SHARE = 0.25
+
+
+def propagate_detections(segments: list[SegmentState]) -> int:
+    """Dopisuje wykrycia dla pozostałych wystąpień wartości wykrytych gdzie indziej w pliku.
+
+    Np. nazwisko rozpoznane w treści aktu, a pominięte w podpisie załącznika. Dopasowanie
+    całych słów z zachowaniem wielkości liter. Wartość, którą silnik wykrył tylko w małej
+    części wystąpień (< 25%), uznajemy za prawdopodobną pomyłkę i nie powielamy jej
+    (np. nazwa miasta raz rozpoznana jako osoba). Zwraca liczbę dopisanych wykryć.
+    """
+    known: dict[str, tuple[str, float]] = {}
+    detected_count: dict[str, int] = {}
+    for seg in segments:
+        for d in seg.detections:
+            value = seg.text[d.start : d.end].strip()
+            if len(value) >= MIN_PROPAGATED_LEN:
+                known.setdefault(value, (d.entity_type, d.score))
+                detected_count[value] = detected_count.get(value, 0) + 1
+    if not known:
+        return 0
+    values = sorted(known, key=len, reverse=True)
+    pattern = re.compile(r"(?<!\w)(" + "|".join(re.escape(v) for v in values) + r")(?!\w)")
+    total = {v: 0 for v in values}
+    for seg in segments:
+        for m in pattern.finditer(seg.text):
+            total[m.group(1)] += 1
+    allowed = {v for v in values if detected_count[v] >= MIN_DETECTED_SHARE * total[v]}
+    added = 0
+    for seg in segments:
+        taken = [(d.start, d.end) for d in seg.detections]
+        for m in pattern.finditer(seg.text):
+            value = m.group(1)
+            if value not in allowed or any(m.start() < e and m.end() > s for s, e in taken):
+                continue
+            entity, score = known[value]
+            seg.detections.append(
+                text_service.Detection(
+                    entity_type=entity,
+                    start=m.start(),
+                    end=m.end(),
+                    score=score,
+                    text=value,
+                    explanation=text_service.Explanation(
+                        recognizer="Powtórzenie w pliku",
+                        original_score=score,
+                        textual_explanation=(
+                            "Ta sama wartość została wykryta w innym miejscu pliku."
+                        ),
+                    ),
+                )
+            )
+            taken.append((m.start(), m.end()))
+            added += 1
+        seg.detections.sort(key=lambda d: d.start)
+    return added
 
 
 class WorkspaceError(Exception):
@@ -195,6 +273,7 @@ class Workspace:
             with self.lock(item_id):
                 self.save(item)
             raise
+        propagate_detections(item.segments)
         item.status = "review"
         with self.lock(item_id):
             self.save(item)
@@ -232,6 +311,7 @@ class Workspace:
         handler = handler_for(copy)
 
         replacements: dict[str, str] = {}
+        spans: dict[str, list[Span]] = {}
         protected: set[str] = set()
         keep_types = {e for e, op in profile.operators.items() if op.type == "keep"}
         default_keep = profile.default_operator.type == "keep"
@@ -245,6 +325,7 @@ class Workspace:
             except ValueError as exc:
                 raise WorkspaceError(str(exc), 422) from exc
             replacements[segment.id] = result.text
+            spans[segment.id] = _spans(segment.detections, result.items)
             for d in segment.detections:
                 kept = d.entity_type in keep_types or (
                     default_keep and d.entity_type not in profile.operators
@@ -259,7 +340,7 @@ class Workspace:
         out_dir = self.export_dir(item)
         out_dir.mkdir(exist_ok=True)
         local = files.unique_path(out_dir, name)
-        handler.write(copy, local, replacements)
+        handler.write_spans(copy, local, replacements, spans)
 
         note_path: Path | None = None
         if note and not handler.append_note(local, note):
