@@ -10,7 +10,9 @@ Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
 
 - **Przypis przy eksporcie** (pojedynczym i wsadowym, domyślnie wyłączony): osoba dokonująca wyłączenia + podstawa prawna (art. 5 ust. 2 UDIP – prywatność / tajemnica przedsiębiorcy, art. 5 ust. 1 – tajemnica ustawowa), zgodnie z art. 8 ust. 5. Opcjonalny przypis własny wpisany ręcznie (np. art. 24i ust. 1 ustawy o samorządzie gminnym), z możliwością zapisania pod nazwą. Ustawienia przypisu zapamiętywane dla użytkownika.
 - Miejsce przypisu: DOCX – akapity na końcu, XLSX – arkusz „Wyłączenie jawności”, TXT – koniec pliku, CSV – osobny plik `<nazwa>_wylaczenie_jawnosci.txt`. Kontrola wycieków liczy przypis osobno.
-- **Archiwa .zipx/.zip** (np. z Legislatora): każdy obsługiwany plik w środku anonimizowany, nazwy plików też; pliki nieobsługiwane pomijane i wymienione w uwagach. Metody kompresji: bez kompresji, Deflate, BZIP2, LZMA. **Niezweryfikowane na prawdziwym pliku z Legislatora.**
+- **Paczki .zipx z Legislatora** (sprawdzone na próbce od właściciela): eksport to `<nazwa>_zanonimizowany.zip` z dokumentami do publikacji – akt z edytora (`Content/LegalAct.dat`) jako `akt.docx`, w etapie 4 także PDF-y (akt, uzasadnienie, załączniki). Pliki techniczne (akt.xml, metadane.xml, Properties/…) i podpis XAdES są pomijane.
+- **Inne archiwa .zip/.zipx**: każdy obsługiwany plik w środku anonimizowany, nazwy plików też; pliki nieobsługiwane pomijane i wymienione w uwagach. Metody kompresji: bez kompresji, Deflate, BZIP2, LZMA.
+- **XML** (np. akt.xml w standardzie EDAP): tekst elementów i atrybuty opisowe (np. imię i nazwisko w `<podpis>`), podpis elektroniczny usuwany.
 - API: `/api/preferences/note`, `/api/notes/preview`, `/api/footnotes`; pole `note` w eksporcie i `/api/batch`.
 
 ## Etap 3 (dokumenty, kolejka zadań, wsadowo)

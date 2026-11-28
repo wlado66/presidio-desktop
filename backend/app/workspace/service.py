@@ -253,6 +253,9 @@ class Workspace:
                     protected.add(segment.text[d.start : d.end])
 
         name = files.export_name(item.filename)
+        suffix = handler.export_suffix(copy)
+        if suffix:
+            name = str(Path(name).with_suffix(suffix))
         out_dir = self.export_dir(item)
         out_dir.mkdir(exist_ok=True)
         local = files.unique_path(out_dir, name)

@@ -6,9 +6,16 @@ from app.documents.base import DocumentHandler, UnsupportedFormatError
 from app.documents.docx_files import DocxHandler
 from app.documents.text_files import CsvHandler, TxtHandler
 from app.documents.xlsx_files import XlsxHandler
+from app.documents.xml_files import XmlHandler
 from app.documents.zip_files import ZipHandler
 
-FILE_HANDLERS: list[DocumentHandler] = [DocxHandler(), XlsxHandler(), TxtHandler(), CsvHandler()]
+FILE_HANDLERS: list[DocumentHandler] = [
+    DocxHandler(),
+    XlsxHandler(),
+    TxtHandler(),
+    CsvHandler(),
+    XmlHandler(),
+]
 
 
 def _file_handler(name: str) -> DocumentHandler | None:

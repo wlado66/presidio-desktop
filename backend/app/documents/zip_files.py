@@ -9,13 +9,15 @@ mają nazwy numeryczne w katalogu roboczym), więc zip-slip nie jest możliwy; d
 pomijamy ścieżki absolutne i z „..”, limitujemy liczbę plików, rozmiar po rozpakowaniu
 i stopień kompresji, a archiwów zagnieżdżonych nie otwieramy.
 
-UWAGA: brak próbki z Legislatora (28.11.2026). Obsługiwane metody kompresji to te
-z biblioteki standardowej (bez kompresji, Deflate, BZIP2, LZMA). Inne metody ZIPX
+Paczka z Legislatora (próbka od właściciela, 28.11.2026): zwykły ZIP z kompresją Deflate;
+akt.pdf, uzasadnienie.pdf, załączniki PDF, akt.xml (EDAP, z podpisem XAdES), metadane.xml,
+Content/LegalAct.dat (pakiet DOCX z edytora) i Properties/*.xml. Inne metody ZIPX
 (Deflate64, PPMd, Zstandard, XZ, JPEG, WavPack) i szyfrowanie dają czytelny błąd.
 """
 
 from __future__ import annotations
 
+import io
 import re
 import tempfile
 import zipfile
@@ -30,6 +32,7 @@ MAX_TOTAL_SIZE = 1024 * 1024 * 1024  # 1 GB po rozpakowaniu
 MAX_RATIO = 200  # podejrzanie wysoka kompresja (bomba ZIP) dla dużych plików
 RATIO_MIN_SIZE = 10 * 1024 * 1024
 NOTE_MEMBER = "wylaczenie_jawnosci.txt"
+LEGISLATOR_CONTENT = "Content/LegalAct.dat"
 
 SUPPORTED_METHODS = {
     zipfile.ZIP_STORED,
@@ -96,15 +99,55 @@ class ZipHandler(DocumentHandler):
         if total > MAX_TOTAL_SIZE:
             raise UnsupportedFormatError("Archiwum po rozpakowaniu przekracza 1 GB.")
 
+    def _handler(self, zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> DocumentHandler | None:
+        handler = self._inner(info.filename)
+        if handler is None and info.filename.lower().endswith(".dat"):
+            # Legislator: Content/LegalAct.dat to pakiet DOCX z treścią edytora.
+            try:
+                with zf.open(info) as f, zipfile.ZipFile(io.BytesIO(f.read())) as inner:
+                    if "word/document.xml" in inner.namelist():
+                        handler = self._inner("x.docx")
+            except (zipfile.BadZipFile, OSError, ValueError):
+                handler = None
+        return handler
+
+    @staticmethod
+    def is_legislator(zf: zipfile.ZipFile) -> bool:
+        names = set(zf.namelist())
+        return "akt.xml" in names and (
+            LEGISLATOR_CONTENT in names or any(n.startswith("Properties/") for n in names)
+        )
+
+    @staticmethod
+    def _legislator_role(names: set[str], name: str) -> str | None:
+        """Paczka Legislatora → dokumenty do publikacji (decyzja właściciela 28.11.2026).
+
+        Zwraca nazwę pliku w eksporcie albo None dla plików technicznych (pomijane).
+        """
+        if name == LEGISLATOR_CONTENT:
+            return "akt.docx"
+        if name == "akt.xml" and LEGISLATOR_CONTENT not in names:
+            return "akt.xml"
+        if "/" not in name and name.lower().endswith((".pdf", ".docx")):
+            return name
+        return None
+
     def _members(
         self, zf: zipfile.ZipFile
     ) -> Iterator[tuple[int, zipfile.ZipInfo, DocumentHandler]]:
+        legislator = self.is_legislator(zf)
         for i, info in enumerate(zf.infolist()):
             if info.is_dir() or not _safe_name(info.filename):
                 continue
-            handler = self._inner(info.filename)
+            if legislator and self._legislator_role(set(zf.namelist()), info.filename) is None:
+                continue
+            handler = self._handler(zf, info)
             if handler is not None:
                 yield i, info, handler
+
+    def export_suffix(self, source: Path) -> str | None:
+        with self._open(source) as (zf, _):
+            return ".zip" if self.is_legislator(zf) else None
 
     @contextmanager
     def _open(self, source: Path) -> Iterator[tuple[zipfile.ZipFile, Path]]:
@@ -132,11 +175,15 @@ class ZipHandler(DocumentHandler):
     def extract(self, source: Path) -> list[Segment]:
         segments: list[Segment] = []
         with self._open(source) as (zf, tmp):
+            legislator = self.is_legislator(zf)
             for i, info, handler in self._members(zf):
                 label = info.filename
-                segments.append(
-                    Segment(f"{i}/name", f"{label}: nazwa pliku", self._name_text(info))
-                )
+                if legislator:
+                    label = self._legislator_role(set(zf.namelist()), info.filename) or label
+                else:
+                    segments.append(
+                        Segment(f"{i}/name", f"{label}: nazwa pliku", self._name_text(info))
+                    )
                 path = self._extract(zf, i, info, tmp)
                 for seg in handler.extract(path):
                     segments.append(Segment(f"{i}/{seg.id}", f"{label}: {seg.location}", seg.text))
@@ -144,16 +191,29 @@ class ZipHandler(DocumentHandler):
 
     def warnings(self, source: Path) -> list[str]:
         out: list[str] = []
-        with self._open(source) as (zf, _):
-            for info in zf.infolist():
+        with self._open(source) as (zf, tmp):
+            legislator = self.is_legislator(zf)
+            if legislator:
+                out.append(
+                    "Paczka z Legislatora: eksport zawiera dokumenty do publikacji (akt jako "
+                    "DOCX, PDF-y). Pliki techniczne (akt.xml, metadane.xml, Properties/…) "
+                    "i podpis elektroniczny są pomijane."
+                )
+            for i, info in enumerate(zf.infolist()):
                 if info.is_dir():
                     continue
+                if legislator and self._legislator_role(set(zf.namelist()), info.filename) is None:
+                    continue
+                handler = self._handler(zf, info) if _safe_name(info.filename) else None
                 if not _safe_name(info.filename):
                     out.append(f"Pominięto plik o niebezpiecznej ścieżce: {info.filename}")
-                elif self._inner(info.filename) is None:
+                elif handler is None:
                     out.append(
                         f"Pominięto (format nieobsługiwany, nie trafi do eksportu): {info.filename}"
                     )
+                else:
+                    path = self._extract(zf, i, info, tmp)
+                    out += [f"{info.filename}: {w}" for w in handler.warnings(path)]
         return out
 
     # --- zapis --------------------------------------------------------------------
@@ -194,12 +254,15 @@ class ZipHandler(DocumentHandler):
                 if k.startswith(prefix) and k != f"{i}/name"
             }
             handler.write(src, dst, inner)  # zawsze: czyści też metadane
-            name = info.filename.replace("\\", "/")
-            new_name = replacements.get(f"{i}/name")
+            fixed = self._legislator_role(names, info.filename) if legislator else None
+            name = fixed or info.filename.replace("\\", "/")
+            new_name = None if fixed else replacements.get(f"{i}/name")
             if new_name is not None:
                 name = _clean_name_text(new_name) + PurePosixPath(name).suffix
             return name
 
+        with zipfile.ZipFile(source) as zf:
+            legislator, names = self.is_legislator(zf), set(zf.namelist())
         self._rewrite(source, target, member)
 
     def append_note(self, path: Path, lines: list[str]) -> bool:
@@ -211,7 +274,7 @@ class ZipHandler(DocumentHandler):
             dst.write_bytes(src.read_bytes())
             if not handler.append_note(dst, lines):
                 missing.append(True)
-            return info.filename
+            return info.filename  # eksport ma już docelowe nazwy
 
         def extra() -> dict[str, str]:
             return {NOTE_MEMBER: "\r\n".join(lines) + "\r\n"} if missing else {}

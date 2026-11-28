@@ -240,3 +240,67 @@ def test_zip_full_flow_with_note(ready_client: TestClient, tmp_path: Path) -> No
         paragraphs = [p.text for p in docx.Document(io.BytesIO(zf.read(doc_name))).paragraphs]
         assert OFFICER in paragraphs[-1]
     assert sha256_of(src) == before
+
+
+def make_legislator_package(path: Path, tmp: Path) -> Path:
+    """Paczka o budowie jak eksport z Legislatora (bez prawdziwych danych)."""
+    content = make_contract(tmp / "legal.docx")
+    akt = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<zarzadzenie xmlns="http://www.crd.gov.pl/xml/schematy/edap/2010/01/02" id="X">'
+        f"<akapit>Wnioskodawca PESEL {PESEL}</akapit>"
+        '<podpisy><podpis imie="Jan" nazwisko="Kowalski"/></podpisy>'
+        '<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignatureValue>AAAA'
+        "</SignatureValue></Signature></zarzadzenie>"
+    )
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("akt.pdf", b"%PDF-1.4")
+        zf.writestr("akt.xml", akt)
+        zf.writestr(
+            "metadane.xml", "<dokument><kontakt>jan.kowalski@example.com</kontakt></dokument>"
+        )
+        zf.write(content, "Content/LegalAct.dat")
+        zf.writestr(
+            "Properties/properties.xml",
+            "<FileProperties><Creator>jkowal</Creator></FileProperties>",
+        )
+    return path
+
+
+def test_legislator_package_exports_publication_documents(
+    ready_client: TestClient, tmp_path: Path
+) -> None:
+    src = make_legislator_package(tmp_path / "Zarzadzenie.1.2026.zipx", tmp_path)
+    item = _analyzed(ready_client, src)
+    full = ready_client.get(f"/api/documents/{item['id']}").json()
+    assert full["warnings"][0].startswith("Paczka z Legislatora")
+    assert any("akt.pdf" in w for w in full["warnings"])
+    assert {s["location"].split(":")[0] for s in full["segments"]} == {"akt.docx"}
+    body = ready_client.post(
+        f"/api/documents/{item['id']}/export", json={"note": {"udip": True, "person": OFFICER}}
+    ).json()
+    assert body["export"]["filename"] == "Zarzadzenie.1.2026_zanonimizowany.zip"
+    with zipfile.ZipFile(io.BytesIO(ready_client.get(body["download_url"]).content)) as zf:
+        assert zf.namelist() == ["akt.docx"]  # bez plików technicznych i podpisu
+        doc = docx.Document(io.BytesIO(zf.read("akt.docx")))
+        text = "\n".join(p.text for p in doc.paragraphs)
+        assert PESEL not in text and OFFICER in text
+
+
+def test_xml_handler_attributes_and_signature(tmp_path: Path) -> None:
+    src = make_legislator_package(tmp_path / "p.zipx", tmp_path)
+    with zipfile.ZipFile(src) as zf:
+        (tmp_path / "akt.xml").write_bytes(zf.read("akt.xml"))
+    path = tmp_path / "akt.xml"
+    handler = handler_for(path)
+    segments = handler.extract(path)
+    assert [s.text for s in segments] == [f"Wnioskodawca PESEL {PESEL}", "Jan", "Kowalski"]
+    assert handler.warnings(path) == [
+        "Plik ma podpis elektroniczny. W eksporcie zostanie usunięty."
+    ]
+    repl = {segments[0].id: "Wnioskodawca PESEL <PL_PESEL>", segments[2].id: "<PERSON>"}
+    out = tmp_path / "out.xml"
+    handler.write(path, out, repl)
+    text = out.read_text(encoding="utf-8")
+    assert PESEL not in text and "Kowalski" not in text and "Signature" not in text
+    assert 'nazwisko="&lt;PERSON&gt;"' in text

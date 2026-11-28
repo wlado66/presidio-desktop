@@ -51,6 +51,10 @@ class DocumentHandler(ABC):
         """
         return False
 
+    def export_suffix(self, source: Path) -> str | None:
+        """Inne rozszerzenie eksportu niż oryginał (np. paczka Legislatora → .zip)."""
+        return None
+
     def warnings(self, source: Path) -> list[str]:
         """Uwagi dla użytkownika po wczytaniu pliku (np. pominięte elementy archiwum)."""
         return []

@@ -78,7 +78,8 @@ Dotyczy wszystkich etapów z plikami (dokumenty, PDF, obrazy, tabele, wsadowo).
 ### Pliki .zipx z Legislatora (etap 3b)
 - Aplikacja przyjmuje archiwa `.zipx` eksportowane z Legislatora (pojedynczo i wsadowo). Rozpakowanie lokalne, bez zapisu poza katalogiem roboczym; ochrona przed zip-slip (ścieżki absolutne, `..`), bombami (limit rozmiaru po rozpakowaniu i liczby plików) i archiwami zagnieżdżonymi.
 - Każdy obsługiwany plik w archiwum jest anonimizowany jak zwykły dokument; pliki nieobsługiwane są wymienione w raporcie (nie kopiujemy ich bez anonimizacji). Eksport: `<nazwa>_zanonimizowany.zipx` z zachowaną strukturą folderów i nazwami plików (nazwy też sprawdzane pod kątem PII).
-- Stan (etap 3b): `backend/app/documents/zip_files.py`, obsługa .zipx i .zip, metody z biblioteki standardowej; inne metody i szyfrowanie dają czytelny błąd. **Niezweryfikowane na próbce z Legislatora.**
+- Próbka od właściciela (28.11.2026): zwykły ZIP (Deflate) z `akt.pdf`, `uzasadnienie.pdf`, `Zalacznik*.pdf`, `akt.xml` (EDAP + podpis XAdES), `metadane.xml` (NDAP, adresy i kontakty), `Content/LegalAct.dat` (pakiet DOCX z edytora), `Properties/*.xml` (m.in. loginy autora i edytującego). Próbki nie dodawaj do repozytorium.
+- **Decyzja właściciela (28.11.2026): wynikiem anonimizacji paczki Legislatora są dokumenty do publikacji**, nie paczka .zipx: `<nazwa>_zanonimizowany.zip` z `akt.docx` (z LegalAct.dat) i PDF-ami (etap 4). Pliki techniczne i podpis pomijane. Kod: `backend/app/documents/zip_files.py` (`is_legislator`, `_legislator_role`), XML: `xml_files.py`.
 - `zipfile` obsługuje deflate/bzip2/LZMA; Deflate64, PPMd i zstd wymagają dodatkowych bibliotek. **Przed implementacją ustal na przykładowym pliku od właściciela, jakie metody kompresji i jaka zawartość (DOCX, PDF, XML aktu?) są w tych archiwach.** Każda nowa zależność: sprawdź licencję (bez copyleft bez pytania).
 
 ### Przypis o wyłączeniu jawności (art. 8 ust. 5 UDIP), etap 3b
