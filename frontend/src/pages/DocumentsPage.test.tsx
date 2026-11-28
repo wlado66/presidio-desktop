@@ -36,7 +36,7 @@ const ITEM = {
   ],
 };
 
-function setup() {
+function setup(overrides: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     'GET /api/documents/info': () => ({
       extensions: ['.docx', '.xlsx', '.txt', '.csv'],
@@ -72,6 +72,7 @@ function setup() {
       },
       download_url: '/api/documents/abc/exports/umowa_zanonimizowany.docx',
     }),
+    ...overrides,
   });
 }
 
@@ -106,6 +107,98 @@ test('usunięcie wykrycia zapisuje przegląd, eksport pokazuje weryfikację', as
   fireEvent.click(screen.getByRole('button', { name: 'Eksportuj zanonimizowany plik' }));
   expect(await screen.findByText(/Oryginał bez zmian/)).toBeInTheDocument();
   expect(screen.getByText(/W eksporcie nie zostały wykryte wartości/)).toBeInTheDocument();
+});
+
+function lastBody(fetchMock: ReturnType<typeof setup>, suffix: string, method = 'PUT') {
+  const calls = fetchMock.mock.calls.filter(
+    ([u, i]) => String(u).endsWith(suffix) && i?.method === method,
+  );
+  return calls.length ? JSON.parse(String(calls[calls.length - 1][1]!.body)) : null;
+}
+
+async function openItem() {
+  fireEvent.click(await screen.findByRole('button', { name: /umowa\.docx/ }));
+  return screen.findByRole('checkbox', { name: 'Anonimizuj „44051401359”' });
+}
+
+test('checkbox wykrycia jest domyślnie zaznaczony i odznaczenie zapisuje przegląd', async () => {
+  const fetchMock = setup();
+  render(<DocumentsPage />);
+  const box = await openItem();
+  expect(box).toBeChecked();
+  expect(screen.getByText('Treść, akapit 2', { selector: 'td' })).toBeInTheDocument();
+  expect(screen.getByText('Zaznaczone do anonimizacji: 1 z 1')).toBeInTheDocument();
+
+  fireEvent.click(box);
+  expect(box).not.toBeChecked();
+  expect(screen.getByText('Zaznaczone do anonimizacji: 0 z 1')).toBeInTheDocument();
+  await waitFor(() => expect(lastBody(fetchMock, '/detections')).not.toBeNull());
+  expect(lastBody(fetchMock, '/detections')).toEqual({
+    segment_id: 'document:1',
+    detections: [{ entity_type: 'PL_PESEL', start: 14, end: 25, score: 1, excluded: true }],
+  });
+
+  fireEvent.click(box);
+  expect(box).toBeChecked();
+  await waitFor(() =>
+    expect(lastBody(fetchMock, '/detections').detections[0].excluded).toBe(false),
+  );
+});
+
+test('zaznacz i odznacz wszystkie, także z filtrem typu', async () => {
+  // PUT /selection zwraca stan pliku po zmianie
+  const fm = setup({
+    'PUT /api/documents/abc/selection': (_u, i) => {
+      const included = JSON.parse(String(i?.body)).included as boolean;
+      return {
+        ...ITEM,
+        segments: ITEM.segments.map((s) => ({
+          ...s,
+          detections: s.detections.map((d) => ({ ...d, excluded: !included })),
+        })),
+      };
+    },
+  });
+  render(<DocumentsPage />);
+  const box = await openItem();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Odznacz wszystkie' }));
+  await waitFor(() => expect(box).not.toBeChecked());
+  expect(lastBody(fm, '/selection')).toEqual({ included: false, entity_types: null });
+
+  // filtr po typie: operacje dotyczą tylko wybranego typu
+  fireEvent.click(screen.getByRole('combobox', { name: 'Typ danych' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'PESEL' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Zaznacz wszystkie' }));
+  await waitFor(() => expect(box).toBeChecked());
+  expect(lastBody(fm, '/selection')).toEqual({ included: true, entity_types: ['PL_PESEL'] });
+});
+
+test('ręczne oznaczenie fragmentu zaznaczonego w podglądzie', async () => {
+  const fetchMock = setup();
+  render(<DocumentsPage />);
+  await openItem();
+  const mark = document.querySelector('mark[data-entity="PL_PESEL"]')!;
+  const box = mark.parentElement!;
+  const textNode = box.firstChild!; // „Klient: PESEL ”
+  const range = document.createRange();
+  range.setStart(textNode, 0);
+  range.setEnd(textNode, 6);
+  window.getSelection()!.removeAllRanges();
+  window.getSelection()!.addRange(range);
+  fireEvent.mouseUp(box);
+
+  expect(await screen.findByText(/„Klient”/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Dodaj' }));
+  await waitFor(() => expect(lastBody(fetchMock, '/detections')).not.toBeNull());
+  expect(lastBody(fetchMock, '/detections').detections).toContainEqual({
+    entity_type: 'PERSON',
+    start: 0,
+    end: 6,
+    score: 1,
+    manual: true,
+  });
+  expect(await screen.findByRole('checkbox', { name: 'Anonimizuj „Klient”' })).toBeChecked();
 });
 
 test('eksport wysyła przypis o wyłączeniu jawności i pokazuje uwagi do pliku', async () => {

@@ -84,7 +84,7 @@ class WorkItemSummary(BaseModel):
             status=item.status,
             error=item.error,
             profile_id=item.profile_id,
-            detections=sum(len(s.detections) for s in item.segments),
+            detections=sum(1 for s in item.segments for d in s.detections if not d.excluded),
             exports=item.exports,
             warnings=item.warnings,
             expires_at=expires_at,

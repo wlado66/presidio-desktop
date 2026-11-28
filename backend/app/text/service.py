@@ -32,6 +32,13 @@ class Detection(BaseModel):
     text: str | None = None
     explanation: Explanation | None = None
     manual: bool = False
+    # odznaczone w przeglądzie: zostaje na liście, ale nie jest anonimizowane
+    excluded: bool = False
+
+
+def active(detections: list[Detection]) -> list[Detection]:
+    """Wykrycia zaznaczone w przeglądzie (te, które trafiają do anonimizacji)."""
+    return [d for d in detections if not d.excluded]
 
 
 class AnonymizedItem(BaseModel):
@@ -142,6 +149,7 @@ def anonymize(
     for d in detections:
         if d.end > len(text) or d.start >= d.end:
             raise ValueError("Zakres wykrycia wykracza poza tekst.")
+    detections = active(detections)
     operators = {"DEFAULT": operator_config(profile.default_operator, encryption_key)}
     for entity, config in profile.operators.items():
         operators[entity] = operator_config(config, encryption_key)

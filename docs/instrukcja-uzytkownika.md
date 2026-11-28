@@ -60,7 +60,8 @@ anonimizacji”. Profile można eksportować i importować jako pliki YAML.
 
 1. Wklej tekst na ekranie **Tekst** i wybierz profil.
 2. Kliknij „Wykryj dane osobowe”. Wykryte dane są podświetlone kolorami; po kliknięciu widać rodzaj danych i pewność.
-3. Usuń błędne wykrycia. Pominięty fragment zaznacz myszą, wybierz rodzaj danych i kliknij „Dodaj”.
+3. Na liście wykryć odznacz błędne wykrycia (zostają na liście, ale nie są anonimizowane) albo usuń je
+   ikoną kosza. Pominięty fragment zaznacz myszą, wybierz rodzaj danych i kliknij „Dodaj”.
 4. Kliknij „Anonimizuj” i skopiuj wynik.
 
 ## 5. Dokumenty
@@ -70,8 +71,14 @@ archiwa ZIP oraz paczki `.zipx` z Legislatora.
 
 1. Przeciągnij plik na ekran **Dokumenty** albo wybierz go z dysku.
 2. Wybierz profil i kliknij „Wykryj dane osobowe”.
-3. Przejrzyj listę fragmentów: odznacz te, których nie chcesz anonimizować, dodaj pominięte.
-   Pozycje „Powtórzenie w pliku” to inne wystąpienia już wykrytej wartości.
+3. Przejrzyj listę wykryć. Każde wykrycie ma pole wyboru (domyślnie zaznaczone), typ danych,
+   fragment, miejsce (strona, akapit, arkusz) i pewność. Odznacz te, których nie chcesz anonimizować.
+   „Zaznacz wszystkie” i „Odznacz wszystkie” działają na wszystkie wykrycia albo tylko na typ
+   wybrany w filtrze „Typ danych”. Pozycje „Powtórzenie w pliku” to inne wystąpienia już wykrytej
+   wartości. Fragment, którego aplikacja nie wykryła, zaznacz myszą w podglądzie poniżej listy,
+   wybierz rodzaj danych i kliknij „Dodaj”. Wybór zapisuje się w pliku roboczym: zostaje po
+   przełączeniu na inny plik i po odświeżeniu okna. Eksport obejmuje tylko zaznaczone wykrycia
+   i ręczne dodatki.
 4. Kliknij „Eksportuj zanonimizowany plik”. Na stanowisku wybierz folder docelowy, na serwerze plik pobierze przeglądarka.
 
 Jak wygląda wynik:

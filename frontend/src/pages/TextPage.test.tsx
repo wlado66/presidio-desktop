@@ -77,6 +77,28 @@ test('usunięcie fałszywego trafienia przed anonimizacją', async () => {
   expect(await screen.findByDisplayValue('wynik:1')).toBeInTheDocument();
 });
 
+test('odznaczone wykrycie zostaje na liście, ale jest wysyłane jako wyłączone', async () => {
+  const fetchMock = setup();
+  await analyze();
+  const pesel = screen.getByRole('checkbox', { name: 'Anonimizuj „44051401359”' });
+  expect(pesel).toBeChecked();
+  fireEvent.click(pesel);
+  expect(pesel).not.toBeChecked();
+  expect(screen.getByText('Lista wykryć (2)')).toBeInTheDocument();
+  expect(screen.getByText('Zaznaczone do anonimizacji: 1 z 2')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Anonimizuj' }));
+  await screen.findByDisplayValue('wynik:2');
+  const call = fetchMock.mock.calls.find(([u]) => String(u) === '/api/text/anonymize');
+  const sent = JSON.parse(String(call![1]!.body)).detections;
+  expect(sent.map((d: { excluded?: boolean }) => Boolean(d.excluded))).toEqual([true, false]);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Odznacz wszystkie' }));
+  expect(screen.getByText('Zaznaczone do anonimizacji: 0 z 2')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Zaznacz wszystkie' }));
+  expect(screen.getByText('Zaznaczone do anonimizacji: 2 z 2')).toBeInTheDocument();
+});
+
 test('zmiana tekstu po analizie blokuje anonimizację', async () => {
   setup();
   await analyze();

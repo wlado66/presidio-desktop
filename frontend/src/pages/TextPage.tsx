@@ -1,5 +1,4 @@
 import {
-  Badge,
   Body1Strong,
   Button,
   Caption1,
@@ -12,23 +11,17 @@ import {
   MessageBarBody,
   Option,
   Spinner,
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableHeaderCell,
-  TableRow,
   Textarea,
   Title2,
   makeStyles,
-  tokens,
 } from '@fluentui/react-components';
-import { CopyRegular, DeleteRegular, ShieldCheckmarkRegular } from '@fluentui/react-icons';
+import { CopyRegular, ShieldCheckmarkRegular } from '@fluentui/react-icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, usesEncryption, type Detection } from '../api/client';
+import { DetectionTable } from '../components/DetectionTable';
 import { HighlightedText } from '../components/HighlightedText';
-import { entityColor, entityLabel } from '../entities';
+import { entityLabel } from '../entities';
 import { useEntities, useProfiles } from '../hooks';
 
 const useStyles = makeStyles({
@@ -41,17 +34,8 @@ const useStyles = makeStyles({
     alignItems: 'start',
   },
   column: { display: 'grid', gap: '12px', minWidth: 0, gridTemplateColumns: 'minmax(0, 1fr)' },
-  fragment: { wordBreak: 'break-word' },
   manual: { display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'flex-end' },
-  swatch: {
-    display: 'inline-block',
-    width: '10px',
-    height: '10px',
-    borderRadius: '2px',
-    marginRight: '6px',
-  },
   details: { display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px' },
-  rowSelected: { backgroundColor: tokens.colorNeutralBackground1Selected },
 });
 
 export function TextPage() {
@@ -126,6 +110,11 @@ export function TextPage() {
   const removeDetection = (index: number) => {
     setDetections((list) => list.filter((_, i) => i !== index));
     setSelected(null);
+    setResult(null);
+  };
+
+  const setIncluded = (match: (d: Detection, index: number) => boolean, included: boolean) => {
+    setDetections((list) => list.map((d, i) => (match(d, i) ? { ...d, excluded: !included } : d)));
     setResult(null);
   };
 
@@ -345,58 +334,20 @@ export function TextPage() {
           )}
 
           {detections.length > 0 && (
-            <>
-              <Body1Strong>{t('text.detections', { count: detections.length })}</Body1Strong>
-              <Table size="small" aria-label={t('text.detections', { count: detections.length })}>
-                <TableHeader>
-                  <TableRow>
-                    <TableHeaderCell>{t('text.col_type')}</TableHeaderCell>
-                    <TableHeaderCell>{t('text.col_text')}</TableHeaderCell>
-                    <TableHeaderCell>{t('text.col_score')}</TableHeaderCell>
-                    <TableHeaderCell />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {detections.map((d, i) => (
-                    <TableRow
-                      key={`${d.start}-${d.end}-${d.entity_type}`}
-                      className={selected === i ? styles.rowSelected : undefined}
-                      onClick={() => setSelected(i)}
-                    >
-                      <TableCell>
-                        <span
-                          className={styles.swatch}
-                          style={{ backgroundColor: entityColor(d.entity_type) }}
-                        />
-                        {entityLabel(t, d.entity_type)}{' '}
-                        {d.manual && (
-                          <Badge size="small" appearance="tint">
-                            {t('text.manual')}
-                          </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className={styles.fragment}>
-                        {(analyzedText ?? text).slice(d.start, d.end)}
-                      </TableCell>
-                      <TableCell>{Math.round(d.score * 100)}%</TableCell>
-                      <TableCell>
-                        <Button
-                          size="small"
-                          appearance="subtle"
-                          icon={<DeleteRegular />}
-                          aria-label={t('text.remove')}
-                          title={t('text.remove')}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeDetection(i);
-                          }}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </>
+            <DetectionTable
+              rows={detections.map((d, i) => ({
+                key: String(i),
+                detection: d,
+                text: (analyzedText ?? text).slice(d.start, d.end),
+              }))}
+              selectedKey={selected !== null ? String(selected) : null}
+              onRowClick={(key) => setSelected(Number(key))}
+              onToggle={(key, included) => setIncluded((_, i) => i === Number(key), included)}
+              onSetAll={(included, entityType) =>
+                setIncluded((d) => entityType === null || d.entity_type === entityType, included)
+              }
+              onRemove={(key) => removeDetection(Number(key))}
+            />
           )}
         </div>
       </div>

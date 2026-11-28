@@ -80,6 +80,11 @@ class DetectionsUpdate(BaseModel):
     detections: list[Detection]
 
 
+class SelectionUpdate(BaseModel):
+    included: bool
+    entity_types: list[str] | None = None  # None = wszystkie typy
+
+
 class ExportRequest(BaseModel):
     encryption_key: str | None = None
     target_dir: str | None = None
@@ -216,6 +221,16 @@ def update_detections(
         raise _err(exc) from exc
 
 
+@router.put("/documents/{item_id}/selection", response_model=WorkItem)
+def update_selection(
+    item_id: str, req: SelectionUpdate, request: Request, owner: OwnerDep
+) -> WorkItem:
+    try:
+        return _ws(request).set_included(item_id, owner, req.included, req.entity_types)
+    except WorkspaceError as exc:
+        raise _err(exc) from exc
+
+
 @router.post("/documents/{item_id}/export", response_model=ExportResponse)
 def export_document(
     item_id: str,
@@ -245,7 +260,9 @@ def export_document(
         )
     except (WorkspaceError, UnsupportedFormatError) as exc:
         raise _err(exc) from exc
-    counts = audit.count_types(d.entity_type for s in item.segments for d in s.detections)
+    counts = audit.count_types(
+        d.entity_type for s in item.segments for d in s.detections if not d.excluded
+    )
     audit.record(request.app.state.db.sessionmaker, owner, "export_document", item.filename, counts)
     return ExportResponse(
         export=info, download_url=f"/api/documents/{item_id}/exports/{info.filename}"
