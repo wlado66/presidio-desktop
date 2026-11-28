@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app import __version__
-from app.api import documents, notes, profiles, system, text
+from app.api import deanonymize, documents, notes, profiles, system, tables, text
 from app.core.config import Settings, get_settings
 from app.core.offline import enforce_offline
 from app.db.session import Database, run_migrations
@@ -53,6 +53,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(text.router)
     app.include_router(documents.router)
     app.include_router(notes.router)
+    app.include_router(tables.router)
+    app.include_router(deanonymize.router)
 
     if settings.frontend_dist.is_dir():
         app.mount("/", StaticFiles(directory=settings.frontend_dist, html=True), name="frontend")

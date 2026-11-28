@@ -25,6 +25,24 @@ def _cell_text(value: Any) -> str | None:
 NOTE_SHEET = "Wyłączenie jawności"
 
 
+def clear_metadata(wb: Any) -> None:
+    """Usuwa autora, tytuł i inne metadane skoroszytu."""
+    props = wb.properties
+    for name in (
+        "creator",
+        "lastModifiedBy",
+        "title",
+        "subject",
+        "description",
+        "keywords",
+        "category",
+        "identifier",
+        "contentStatus",
+        "version",
+    ):
+        setattr(props, name, None)
+
+
 class XlsxHandler(DocumentHandler):
     extensions = (".xlsx",)
 
@@ -92,20 +110,7 @@ class XlsxHandler(DocumentHandler):
                 for cell in row:
                     if cell.comment is not None:
                         cell.comment = Comment(cell.comment.text, "Anonimizator")
-        props = wb.properties
-        for name in (
-            "creator",
-            "lastModifiedBy",
-            "title",
-            "subject",
-            "description",
-            "keywords",
-            "category",
-            "identifier",
-            "contentStatus",
-            "version",
-        ):
-            setattr(props, name, None)
+        clear_metadata(wb)
         wb.save(target)
 
     def append_note(self, path: Path, lines: list[str]) -> bool:

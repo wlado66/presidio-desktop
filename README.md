@@ -6,7 +6,15 @@ Działa w pełni offline, na pojedynczym stanowisku lub jako serwer dla ok. 10 u
 
 Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
 
-## Stan: Etap 4 (PDF tekstowe i skany, obrazy)
+## Stan: Etap 5 (dane tabelaryczne, deanonimizacja)
+
+- Ekran **Dane tabelaryczne** (CSV, XLSX, wszystkie arkusze): wykrywanie kolumn z danymi osobowymi przez `presidio-structured` (`PandasAnalysisBuilder` z parametrami profilu, próbka 300 wierszy). Do tego podpowiedzi z nagłówków („PESEL”, „Nazwisko”, „Telefon”…). Kolumny z nagłówkiem danych jawnych („Znak sprawy”, „Data wpływu”, „Kwota”) nie są proponowane.
+- Mapowanie kolumna → typ danych → operator (zamiana, maskowanie, skrót, szyfrowanie, usunięcie), podgląd przed/po na pierwszych 20 wierszach. Anonimizacja (`StructuredEngine`) obejmuje całą zawartość wybranych kolumn; nagłówki i pozostałe kolumny bez zmian, XLSX zachowuje formatowanie, CSV separator i kodowanie. Usuwane są komentarze i metadane.
+- Ten sam model oryginał / plik roboczy / eksport, kontrola wycieków i przypis o wyłączeniu jawności. Reguły kolumn zapisywane w `stan.json`, wynik zadania w bazie bez wartości.
+- Ekran **Deanonimizacja**: tekst + klucz AES. Aplikacja znajduje w tekście szyfrogramy operatora „szyfrowanie” i odszyfrowuje je (`DeanonymizeEngine`). Uprawnienie `deanonymize`: w trybie stanowiskowym zawsze, w trybie serwerowym z ról AD (etap 6; do tego czasu niedostępne).
+- API: `/api/tables/{id}` (`/analyze`, `/rules`, `/preview`, `/export`), `/api/deanonymize`, `/api/permissions`.
+
+## Etap 4 (PDF tekstowe i skany, obrazy)
 
 - **PDF tekstowy**: prawdziwa redakcja (PyMuPDF), usuwany jest tylko tekst i fragmenty obrazów/grafiki pod polami redakcji; reszta strony pozostaje zaznaczalna i przeszukiwalna. Test obowiązkowy: pdfplumber nie znajduje w wyniku żadnej zredagowanej wartości.
 - **Skan PDF**: rozpoznanie per strona (strona bez warstwy tekstowej = skan), OCR Tesseract `pol+eng`, zamalowanie PII na obrazie strony i nowa warstwa tekstu z OCR już bez danych osobowych. Strony mieszane obsługiwane osobno.
