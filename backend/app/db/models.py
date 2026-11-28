@@ -67,3 +67,31 @@ class UserPreference(Base):
     owner: Mapped[str] = mapped_column(String(120), primary_key=True)
     key: Mapped[str] = mapped_column(String(60), primary_key=True)
     value: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
+class UserSession(Base):
+    """Sesja zalogowanego użytkownika (tryb serwerowy). W bazie tylko skrót tokenu."""
+
+    __tablename__ = "sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    login: Mapped[str] = mapped_column(String(120))
+    display_name: Mapped[str] = mapped_column(String(200))
+    roles: Mapped[list[str]] = mapped_column(JSON)
+    csrf: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AuditEntry(Base):
+    """Dziennik audytu: kto, kiedy, plik, operacja, liczby wykryć wg typu. Bez wartości."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+    user: Mapped[str] = mapped_column(String(120), index=True)
+    operation: Mapped[str] = mapped_column(String(40), index=True)
+    filename: Mapped[str | None] = mapped_column(String(260), nullable=True)
+    counts: Mapped[dict[str, int]] = mapped_column(JSON, default=dict)
+    success: Mapped[bool] = mapped_column(Boolean, default=True)

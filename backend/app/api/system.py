@@ -2,10 +2,11 @@
 
 from typing import Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from app import __version__
+from app.api.deps import require_admin
 from app.core.config import Mode, get_settings
 from app.engines.presidio_engine import EngineState, PresidioEngines
 
@@ -38,7 +39,11 @@ def engine_status(request: Request) -> EngineStatusResponse:
     return EngineStatusResponse(state=status.state, languages=status.languages, error=status.error)
 
 
-@router.post("/engine/start", response_model=EngineStatusResponse)
+@router.post(
+    "/engine/start",
+    response_model=EngineStatusResponse,
+    dependencies=[Depends(require_admin)],
+)
 def engine_start(request: Request) -> EngineStatusResponse:
     """Ponowne uruchomienie ładowania silnika (np. po błędzie)."""
     engines: PresidioEngines = request.app.state.engines

@@ -114,7 +114,7 @@ Ustawa z dnia 6 września 2001 r. o dostępie do informacji publicznej (Dz. U. z
    3b. Archiwa .zipx z Legislatora + przypis o wyłączeniu jawności (art. 8 ust. 5 i art. 5 UDIP). PDF otrzymuje przypis w etapie 4.
 4. PDF tekstowe i skany, obrazy (OCR). DICOM później, jeśli będzie potrzebny. Zrobione: `pdf_redact.py`, `ocr.py`, `image_files.py`; `presidio-image-redactor` i `pikepdf` jeszcze nieużyte (wystarcza PyMuPDF + pytesseract). Redakcja wg dokładnych zakresów (`write_spans`), propagacja powtórzeń wykrytych wartości (`propagate_detections` w `workspace/service.py`: ≥ 4 znaki, wielkość liter, próg 25% wykrytych wystąpień).
 5. Dane tabelaryczne (structured), deanonimizacja. Zrobione: `backend/app/tables/` (presidio-structured, reguły kolumna → operator, podpowiedzi i wykluczenia z nagłówków), `backend/app/deanonymize/` (wyszukiwanie szyfrogramów base64url i `DeanonymizeEngine`), uprawnienie `deanonymize` w `api/deps.py` (tryb serwer: role AD w etapie 6).
-6. Tryb serwerowy: usługa, HTTPS, logowanie AD (LDAPS + grupy → role), audyt.
+6. Tryb serwerowy: usługa, HTTPS, logowanie AD (LDAPS + grupy → role), audyt. Zrobione: `backend/app/auth/` (ldap3, argon2, sesje w tabeli `sessions`, middleware z CSRF), `backend/app/audit/`, `installer/winsw/`, `backend/tests/load/`. Nadal wątki zamiast `ProcessPoolExecutor` i bez Kerberos/SPNEGO.
 7. Instalator Inno Setup (wybór trybu, modeli, portu, konta admina), podpis, instrukcja użytkownika.
 
 ## Kryteria wydajności **[Z]**

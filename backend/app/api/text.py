@@ -2,13 +2,14 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from presidio_analyzer import AnalyzerEngine
 from presidio_anonymizer import AnonymizerEngine
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_engines, get_session
+from app.api.deps import get_engines, get_owner, get_session
+from app.audit import service as audit
 from app.profiles import service as profiles
 from app.profiles.schemas import ProfileData
 from app.text import service
@@ -73,11 +74,20 @@ def analyze_text(req: AnalyzeRequest, engines: EnginesDep, session: SessionDep) 
 
 @router.post("/text/anonymize", response_model=AnonymizeResult)
 def anonymize_text(
-    req: AnonymizeRequest, engines: EnginesDep, session: SessionDep
+    req: AnonymizeRequest,
+    engines: EnginesDep,
+    session: SessionDep,
+    request: Request,
+    owner: Annotated[str, Depends(get_owner)],
 ) -> AnonymizeResult:
     _, anonymizer = engines
     profile = req.resolve(session)
     try:
-        return service.anonymize(anonymizer, req.text, req.detections, profile, req.encryption_key)
+        result = service.anonymize(
+            anonymizer, req.text, req.detections, profile, req.encryption_key
+        )
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
+    counts = audit.count_types(d.entity_type for d in req.detections)
+    audit.record(request.app.state.db.sessionmaker, owner, "anonymize_text", None, counts)
+    return result

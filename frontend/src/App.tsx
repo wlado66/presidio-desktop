@@ -1,5 +1,8 @@
 import {
+  Button,
+  Caption1,
   FluentProvider,
+  Spinner,
   Tab,
   TabList,
   Title3,
@@ -8,16 +11,19 @@ import {
   webDarkTheme,
   webLightTheme,
 } from '@fluentui/react-components';
-import { ShieldKeyholeRegular } from '@fluentui/react-icons';
+import { PersonRegular, ShieldKeyholeRegular, SignOutRegular } from '@fluentui/react-icons';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './auth';
 import { EngineStatusBadge } from './components/EngineStatusBadge';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
+import { AuditPage } from './pages/AuditPage';
 import { BatchPage } from './pages/BatchPage';
 import { Dashboard } from './pages/Dashboard';
 import { DeanonymizePage } from './pages/DeanonymizePage';
 import { DocumentsPage } from './pages/DocumentsPage';
+import { LoginPage } from './pages/LoginPage';
 import { Placeholder } from './pages/Placeholder';
 import { ProfilesPage } from './pages/ProfilesPage';
 import { TablesPage } from './pages/TablesPage';
@@ -32,6 +38,7 @@ const IMPLEMENTED = new Set([
   '/wsadowo',
   '/tabele',
   '/deanonimizacja',
+  '/audyt',
 ]);
 
 const useStyles = makeStyles({
@@ -74,20 +81,53 @@ function usePrefersDark(): boolean {
 }
 
 export function App() {
+  const dark = usePrefersDark();
+  return (
+    <FluentProvider theme={dark ? webDarkTheme : webLightTheme}>
+      <AuthProvider>
+        <Shell />
+      </AuthProvider>
+    </FluentProvider>
+  );
+}
+
+function Shell() {
   const styles = useStyles();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const dark = usePrefersDark();
+  const { me, can, logout } = useAuth();
+
+  if (me === null) return <Spinner style={{ marginTop: 80 }} label={t('login.checking')} />;
+  if (me !== 'offline' && me.mode === 'server' && !me.authenticated) return <LoginPage />;
+  const server = me !== 'offline' && me.mode === 'server';
+  const routes = ROUTES.filter((r) => r.path !== '/audyt' || can('admin'));
 
   return (
-    <FluentProvider theme={dark ? webDarkTheme : webLightTheme}>
+    <>
       <div className={styles.shell}>
         <header className={styles.header}>
           <ShieldKeyholeRegular fontSize={24} aria-hidden />
           <Title3 as="span">{t('app.title')}</Title3>
           <div className={styles.spacer} />
           <EngineStatusBadge />
+          {server && (
+            <>
+              <Caption1 title={me.login ?? ''}>
+                <PersonRegular aria-hidden /> {me.display_name}
+              </Caption1>
+              <Button
+                appearance="subtle"
+                icon={<SignOutRegular />}
+                onClick={() => {
+                  void logout();
+                  navigate('/');
+                }}
+              >
+                {t('login.logout')}
+              </Button>
+            </>
+          )}
           <LanguageSwitcher />
         </header>
         <nav className={styles.nav} aria-label={t('app.title')}>
@@ -96,7 +136,7 @@ export function App() {
             selectedValue={location.pathname}
             onTabSelect={(_, data) => navigate(String(data.value))}
           >
-            {ROUTES.map((r) => (
+            {routes.map((r) => (
               <Tab key={r.path} value={r.path} icon={r.icon}>
                 {t(`nav.${r.key}`)}
               </Tab>
@@ -112,6 +152,7 @@ export function App() {
             <Route path="/wsadowo" element={<BatchPage />} />
             <Route path="/tabele" element={<TablesPage />} />
             <Route path="/deanonimizacja" element={<DeanonymizePage />} />
+            {can('admin') && <Route path="/audyt" element={<AuditPage />} />}
             {ROUTES.filter((r) => !IMPLEMENTED.has(r.path)).map((r) => (
               <Route
                 key={r.path}
@@ -122,6 +163,6 @@ export function App() {
           </Routes>
         </main>
       </div>
-    </FluentProvider>
+    </>
   );
 }

@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_owner, get_session
+from app.api.deps import get_owner, get_session, get_user, require_admin
 from app.db.models import SavedFootnote, UserPreference
 from app.documents.footnote import NoteError, NoteOptions, render_note
 
@@ -34,9 +34,13 @@ class NotePreview(BaseModel):
 
 
 @router.get("/preferences/note", response_model=NoteOptions)
-def get_note_preferences(session: SessionDep, owner: OwnerDep) -> NoteOptions:
+def get_note_preferences(session: SessionDep, owner: OwnerDep, request: Request) -> NoteOptions:
     pref = session.get(UserPreference, (owner, NOTE_KEY))
-    return NoteOptions.model_validate(pref.value) if pref else NoteOptions()
+    if pref:
+        return NoteOptions.model_validate(pref.value)
+    # Tryb serwerowy: imię i nazwisko z Active Directory jako wartość domyślna.
+    user = get_user(request)
+    return NoteOptions(person=user.display_name if user.login != "local" else "")
 
 
 @router.put("/preferences/note", response_model=NoteOptions)
@@ -76,7 +80,7 @@ def create_footnote(data: FootnoteIn, session: SessionDep) -> FootnoteOut:
     return FootnoteOut(id=row.id, name=row.name, text=row.text)
 
 
-@router.delete("/footnotes/{footnote_id}", status_code=204)
+@router.delete("/footnotes/{footnote_id}", status_code=204, dependencies=[Depends(require_admin)])
 def delete_footnote(footnote_id: int, session: SessionDep) -> None:
     row = session.get(SavedFootnote, footnote_id)
     if row is None:

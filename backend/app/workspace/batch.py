@@ -7,6 +7,7 @@ import io
 import uuid
 import zipfile
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,7 @@ from app.workspace.service import Workspace, WorkspaceError
 REPORT_NAME = "raport_anonimizacji.csv"
 ZIP_NAME = "wyniki_anonimizacji.zip"
 BATCH_PREFIX = "wsad"
+OWNER_FILE = "wlasciciel.txt"
 
 
 def list_folder(source_dir: Path) -> list[Path]:
@@ -57,7 +59,9 @@ def run_batch(
     target_dir: Path | None,
     encryption_key: str | None,
     note: list[str] | None = None,
+    on_file: Callable[[str, dict[str, int], bool], None] | None = None,
 ) -> dict[str, Any]:
+    """on_file(nazwa, liczby wykryć wg typu, sukces) – np. wpis do dziennika audytu."""
     total = len(item_ids) + len(source_paths)
     rows: list[dict[str, Any]] = []
     exported: list[Path] = []
@@ -99,8 +103,12 @@ def run_batch(
                 oryginał_bez_zmian="tak" if info.original_unchanged else "NIE",
                 pozostałe_wartości=info.leaked_values,
             )
+            if on_file:
+                on_file(item.filename, dict(counts), True)
         except Exception as exc:  # noqa: BLE001 – błąd jednego pliku nie przerywa całości
             row["status"] = f"błąd: {exc}"
+            if on_file:
+                on_file(row["plik"], {}, False)
         rows.append(row)
         done += 1
         ctx.progress(done, total)
@@ -113,6 +121,7 @@ def run_batch(
     report = _report_csv(rows)
     batch_dir = workspace.root / f"{BATCH_PREFIX}{uuid.uuid4().hex}"
     batch_dir.mkdir(mode=0o700)
+    (batch_dir / OWNER_FILE).write_text(owner, encoding="utf-8")
     result: dict[str, Any] = {
         "files": total,
         "ok": sum(1 for r in rows if r["kod"] == "ok"),
@@ -158,10 +167,13 @@ def _report_csv(rows: list[dict[str, Any]]) -> str:
     return buf.getvalue()
 
 
-def batch_zip(workspace: Workspace, batch: str) -> Path:
+def batch_zip(workspace: Workspace, batch: str, owner: str) -> Path:
     if not (batch.startswith(BATCH_PREFIX) and batch[len(BATCH_PREFIX) :].isalnum()):
         raise WorkspaceError("Nie znaleziono wyników.", 404)
     path = workspace.root / batch / ZIP_NAME
+    owner_file = workspace.root / batch / OWNER_FILE
+    if not owner_file.is_file() or owner_file.read_text(encoding="utf-8") != owner:
+        raise WorkspaceError("Nie znaleziono wyników.", 404)
     if not path.is_file():
         raise WorkspaceError("Nie znaleziono wyników.", 404)
     return path

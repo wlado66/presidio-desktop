@@ -7,6 +7,7 @@ from presidio_analyzer import AnalyzerEngine
 from presidio_anonymizer import AnonymizerEngine
 from sqlalchemy.orm import Session
 
+from app.auth.service import User
 from app.db.session import Database
 from app.engines.presidio_engine import EngineState, PresidioEngines
 
@@ -24,28 +25,28 @@ def get_engines(request: Request) -> tuple[AnalyzerEngine, AnonymizerEngine]:
     return engines.analyzer, engines.anonymizer
 
 
-def get_owner() -> str:
-    """Właściciel plików roboczych. Tryb stanowiskowy: jeden użytkownik lokalny.
+def get_user(request: Request) -> User:
+    """Bieżący użytkownik (ustawiony przez auth_middleware)."""
+    user: User | None = getattr(request.state, "user", None)
+    if user is None:
+        raise HTTPException(401, detail="Zaloguj się.")
+    return user
 
-    W trybie serwerowym (etap 6) zwróci login z AD.
-    """
-    return "local"
+
+def get_owner(request: Request) -> str:
+    """Właściciel plików roboczych: „local” na stanowisku, login z AD w trybie serwerowym."""
+    return get_user(request).login
 
 
 def get_permissions(request: Request) -> set[str]:
-    """Uprawnienia bieżącego użytkownika.
-
-    Tryb stanowiskowy: użytkownik lokalny ma wszystkie. Tryb serwerowy: role z grup AD
-    (etap 6); do tego czasu deanonimizacja jest w nim niedostępna.
-    """
-    from app.core.config import Mode, Settings
-
-    settings: Settings = request.app.state.settings
-    if settings.mode == Mode.STATION:
-        return {"anonymize", "deanonymize", "admin"}
-    return {"anonymize"}
+    return get_user(request).permissions
 
 
 def require_deanonymize(request: Request) -> None:
     if "deanonymize" not in get_permissions(request):
         raise HTTPException(403, detail="Deanonimizacja wymaga uprawnienia do odszyfrowania.")
+
+
+def require_admin(request: Request) -> None:
+    if "admin" not in get_permissions(request):
+        raise HTTPException(403, detail="Ta operacja jest dostępna tylko dla administratora.")

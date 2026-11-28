@@ -21,6 +21,14 @@ export function mockApi(overrides: Record<string, Handler> = {}) {
   const defaults: Record<string, Handler> = {
     'GET /api/engine/status': () => ({ state: 'ready', languages: ['pl', 'en'], error: null }),
     'GET /api/profiles': () => PROFILES,
+    'GET /api/auth/me': () => ({
+      authenticated: true,
+      mode: 'station',
+      login: 'local',
+      display_name: 'Użytkownik',
+      permissions: ['admin', 'anonymize', 'deanonymize'],
+      csrf: null,
+    }),
     'GET /api/entities': () => ['EMAIL_ADDRESS', 'PERSON', 'PL_NIP', 'PL_PESEL'],
   };
   const handlers = { ...defaults, ...overrides };

@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_session
+from app.api.deps import get_session, require_admin
 from app.profiles import service
 from app.profiles.schemas import ProfileData, ProfileOut
 
@@ -22,7 +22,7 @@ def list_profiles(session: SessionDep) -> list[ProfileOut]:
     return service.list_profiles(session)
 
 
-@router.post("", response_model=ProfileOut, status_code=201)
+@router.post("", response_model=ProfileOut, status_code=201, dependencies=[Depends(require_admin)])
 def create_profile(data: ProfileData, session: SessionDep) -> ProfileOut:
     try:
         return service.create_profile(session, data)
@@ -38,7 +38,7 @@ def get_profile(profile_id: int, session: SessionDep) -> ProfileOut:
         raise _handle(exc) from exc
 
 
-@router.put("/{profile_id}", response_model=ProfileOut)
+@router.put("/{profile_id}", response_model=ProfileOut, dependencies=[Depends(require_admin)])
 def update_profile(profile_id: int, data: ProfileData, session: SessionDep) -> ProfileOut:
     try:
         return service.update_profile(session, profile_id, data)
@@ -46,7 +46,7 @@ def update_profile(profile_id: int, data: ProfileData, session: SessionDep) -> P
         raise _handle(exc) from exc
 
 
-@router.delete("/{profile_id}", status_code=204)
+@router.delete("/{profile_id}", status_code=204, dependencies=[Depends(require_admin)])
 def delete_profile(profile_id: int, session: SessionDep) -> Response:
     try:
         service.delete_profile(session, profile_id)
@@ -68,7 +68,9 @@ def export_profile(profile_id: int, session: SessionDep) -> Response:
     )
 
 
-@router.post("/import", response_model=ProfileOut, status_code=201)
+@router.post(
+    "/import", response_model=ProfileOut, status_code=201, dependencies=[Depends(require_admin)]
+)
 def import_profile(
     session: SessionDep, text: Annotated[str, Body(media_type="text/plain")]
 ) -> ProfileOut:

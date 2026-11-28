@@ -232,11 +232,3 @@ def test_deanonymize_api(ready_client: TestClient) -> None:
     assert resp.status_code == 200 and resp.json()["text"] == "[Jan Kowalski]"
     bad = ready_client.post("/api/deanonymize", json={"text": enc, "key": "abc"})
     assert bad.status_code == 422
-
-
-def test_deanonymize_forbidden_in_server_mode(ready_client: TestClient) -> None:
-    from app.core.config import Mode
-
-    ready_client.app.state.settings.mode = Mode.SERVER  # type: ignore[attr-defined]
-    resp = ready_client.post("/api/deanonymize", json={"text": "x", "key": KEY})
-    assert resp.status_code == 403

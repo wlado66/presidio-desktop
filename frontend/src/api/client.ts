@@ -83,8 +83,23 @@ export class ApiError extends Error {
   }
 }
 
+let csrfToken: string | null = null;
+
+/** Token CSRF sesji (tryb serwerowy); dołączany do żądań zmieniających dane. */
+export function setCsrfToken(token: string | null) {
+  csrfToken = token;
+}
+
+export const UNAUTHORIZED_EVENT = 'anonimizator:unauthorized';
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const resp = await fetch(path, { credentials: 'same-origin', ...init });
+  const method = (init?.method ?? 'GET').toUpperCase();
+  const headers = new Headers(init?.headers);
+  if (csrfToken && method !== 'GET' && method !== 'HEAD') headers.set('X-CSRF-Token', csrfToken);
+  const resp = await fetch(path, { credentials: 'same-origin', ...init, headers });
+  if (resp.status === 401 && !path.startsWith('/api/auth/')) {
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  }
   if (!resp.ok) {
     let message = `HTTP ${resp.status}`;
     try {
@@ -416,4 +431,50 @@ export const deanonymizeApi = {
   permissions: () => request<{ permissions: string[] }>('/api/permissions'),
   run: (text: string, key: string) =>
     request<DeanonymizeResult>('/api/deanonymize', json('POST', { text, key })),
+};
+
+// --- Logowanie (tryb serwerowy) ------------------------------------------------------
+export interface Me {
+  authenticated: boolean;
+  mode: 'station' | 'server';
+  login: string | null;
+  display_name: string | null;
+  permissions: string[];
+  csrf: string | null;
+}
+
+export const authApi = {
+  me: () => request<Me>('/api/auth/me'),
+  login: (login: string, password: string) =>
+    request<Me>('/api/auth/login', json('POST', { login, password })),
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+};
+
+// --- Dziennik audytu ---------------------------------------------------------------
+export interface AuditEntry {
+  id: number;
+  at: string;
+  user: string;
+  operation: string;
+  filename: string | null;
+  counts: Record<string, number>;
+  success: boolean;
+}
+
+export interface AuditStats {
+  days: number;
+  operations: Record<string, number>;
+  entities: Record<string, number>;
+  users: Record<string, number>;
+}
+
+export const auditApi = {
+  list: (params: { user?: string; operation?: string; limit?: number; offset?: number }) => {
+    const q = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== '') q.set(k, String(v));
+    });
+    return request<{ total: number; entries: AuditEntry[] }>(`/api/audit?${q.toString()}`);
+  },
+  stats: (days = 30) => request<AuditStats>(`/api/audit/stats?days=${days}`),
 };
