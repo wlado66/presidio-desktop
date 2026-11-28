@@ -1,0 +1,116 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, test, vi } from 'vitest';
+import '../i18n';
+import { jsonResponse, mockApi } from '../testUtils';
+import { TextPage } from './TextPage';
+
+const TEXT = 'PESEL 44051401359, mail jan@example.com';
+
+afterEach(() => vi.unstubAllGlobals());
+
+function setup(overrides = {}) {
+  const fetchMock = mockApi({
+    'POST /api/text/analyze': () => ({
+      detections: [
+        {
+          entity_type: 'PL_PESEL',
+          start: 6,
+          end: 17,
+          score: 1,
+          text: '44051401359',
+          explanation: {
+            recognizer: 'PlPeselRecognizer',
+            pattern_name: 'PESEL',
+            original_score: 0.4,
+            score_context_improvement: 0.35,
+            supportive_context_word: 'pesel',
+            validation_result: true,
+            textual_explanation: null,
+          },
+        },
+        { entity_type: 'EMAIL_ADDRESS', start: 24, end: 39, score: 1, text: 'jan@example.com' },
+      ],
+    }),
+    'POST /api/text/anonymize': (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      return { text: `wynik:${body.detections.length}`, items: [] };
+    },
+    ...overrides,
+  });
+  render(<TextPage />);
+  return fetchMock;
+}
+
+async function analyze() {
+  fireEvent.change(screen.getByPlaceholderText('Wklej lub wpisz tekst…'), {
+    target: { value: TEXT },
+  });
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Wykryj dane osobowe' })).toBeEnabled(),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Wykryj dane osobowe' }));
+  await screen.findByText('Lista wykryć (2)');
+}
+
+test('wykrywa, pokazuje szczegóły i anonimizuje', async () => {
+  const fetchMock = setup();
+  await analyze();
+  expect(document.querySelector('mark[data-entity="PL_PESEL"]')).toHaveTextContent('44051401359');
+
+  fireEvent.click(document.querySelector('mark[data-entity="PL_PESEL"]')!);
+  expect(await screen.findByText('Szczegóły wykrycia')).toBeInTheDocument();
+  expect(screen.getByText('PlPeselRecognizer')).toBeInTheDocument();
+  expect(screen.getByText('+35%')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Anonimizuj' }));
+  expect(await screen.findByDisplayValue('wynik:2')).toBeInTheDocument();
+  const call = fetchMock.mock.calls.find(([u]) => String(u) === '/api/text/anonymize');
+  expect(JSON.parse(String(call![1]!.body)).profile_id).toBe(1);
+});
+
+test('usunięcie fałszywego trafienia przed anonimizacją', async () => {
+  setup();
+  await analyze();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Usuń wykrycie' })[1]);
+  expect(screen.getByText('Lista wykryć (1)')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Anonimizuj' }));
+  expect(await screen.findByDisplayValue('wynik:1')).toBeInTheDocument();
+});
+
+test('zmiana tekstu po analizie blokuje anonimizację', async () => {
+  setup();
+  await analyze();
+  fireEvent.change(screen.getByPlaceholderText('Wklej lub wpisz tekst…'), {
+    target: { value: TEXT + ' nowy' },
+  });
+  expect(
+    screen.getByText('Tekst zmienił się po analizie. Uruchom wykrywanie ponownie.'),
+  ).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Anonimizuj' })).toBeDisabled();
+});
+
+test('ręczne dodanie zaznaczonego fragmentu', async () => {
+  setup();
+  await analyze();
+  const textarea = screen.getByPlaceholderText('Wklej lub wpisz tekst…') as HTMLTextAreaElement;
+  textarea.setSelectionRange(0, 5);
+  fireEvent.click(screen.getByRole('button', { name: 'Dodaj' }));
+  expect(screen.getByText('Lista wykryć (3)')).toBeInTheDocument();
+  expect(screen.getByText('ręcznie')).toBeInTheDocument();
+});
+
+test('komunikat, gdy silnik się uruchamia', async () => {
+  setup({
+    'POST /api/text/analyze': () => jsonResponse({ detail: 'x' }, 503),
+  });
+  fireEvent.change(screen.getByPlaceholderText('Wklej lub wpisz tekst…'), {
+    target: { value: TEXT },
+  });
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Wykryj dane osobowe' })).toBeEnabled(),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Wykryj dane osobowe' }));
+  expect(
+    await screen.findByText('Silnik jeszcze się uruchamia. Spróbuj za chwilę.'),
+  ).toBeInTheDocument();
+});

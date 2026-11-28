@@ -1,0 +1,96 @@
+"""Operacje na profilach."""
+
+import yaml
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.db.models import Profile
+from app.profiles.schemas import BUILTIN_PROFILES, ProfileData, ProfileOut
+
+
+class ProfileError(Exception):
+    def __init__(self, message: str, status: int = 400) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+def to_out(row: Profile) -> ProfileOut:
+    return ProfileOut(
+        id=row.id, builtin=row.builtin, **ProfileData.model_validate(row.data).model_dump()
+    )
+
+
+def seed_builtin(session: Session) -> None:
+    """Dodaje profile wbudowane, których jeszcze nie ma."""
+    existing = set(session.scalars(select(Profile.name)))
+    for profile in BUILTIN_PROFILES:
+        if profile.name not in existing:
+            session.add(Profile(name=profile.name, builtin=True, data=profile.model_dump()))
+    session.commit()
+
+
+def list_profiles(session: Session) -> list[ProfileOut]:
+    rows = session.scalars(select(Profile).order_by(Profile.builtin.desc(), Profile.id))
+    return [to_out(r) for r in rows]
+
+
+def get_profile(session: Session, profile_id: int) -> Profile:
+    row = session.get(Profile, profile_id)
+    if row is None:
+        raise ProfileError("Nie znaleziono profilu.", 404)
+    return row
+
+
+def create_profile(session: Session, data: ProfileData) -> ProfileOut:
+    row = Profile(name=data.name, builtin=False, data=data.model_dump())
+    session.add(row)
+    _commit(session)
+    return to_out(row)
+
+
+def update_profile(session: Session, profile_id: int, data: ProfileData) -> ProfileOut:
+    row = get_profile(session, profile_id)
+    if row.builtin:
+        raise ProfileError("Profilu wbudowanego nie można zmieniać. Utwórz kopię.", 409)
+    row.name = data.name
+    row.data = data.model_dump()
+    _commit(session)
+    return to_out(row)
+
+
+def delete_profile(session: Session, profile_id: int) -> None:
+    row = get_profile(session, profile_id)
+    if row.builtin:
+        raise ProfileError("Profilu wbudowanego nie można usunąć.", 409)
+    session.delete(row)
+    session.commit()
+
+
+def export_yaml(row: Profile) -> str:
+    data = ProfileData.model_validate(row.data).model_dump(mode="json")
+    return yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
+
+
+def import_yaml(session: Session, text: str) -> ProfileOut:
+    try:
+        raw = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise ProfileError(f"Niepoprawny plik YAML: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise ProfileError("Plik YAML nie zawiera profilu.")
+    data = ProfileData.model_validate(raw)
+    existing = set(session.scalars(select(Profile.name)))
+    base, n = data.name, 2
+    while data.name in existing:
+        data.name = f"{base} ({n})"
+        n += 1
+    return create_profile(session, data)
+
+
+def _commit(session: Session) -> None:
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise ProfileError("Profil o tej nazwie już istnieje.", 409) from exc

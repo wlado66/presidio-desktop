@@ -3,15 +3,10 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from './App';
 import i18n from './i18n';
+import { mockApi } from './testUtils';
 
 beforeEach(() => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(
-      async () =>
-        new Response(JSON.stringify({ state: 'ready', languages: ['pl', 'en'], error: null })),
-    ),
-  );
+  mockApi();
 });
 
 afterEach(async () => {

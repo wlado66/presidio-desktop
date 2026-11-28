@@ -12,6 +12,18 @@ OFFLINE_ENV = {
 
 
 def enforce_offline() -> None:
-    """Ustawia zmienne środowiskowe blokujące dostęp bibliotek do internetu."""
+    """Blokuje dostęp bibliotek do internetu (zmienne środowiskowe i tldextract)."""
     for key, value in OFFLINE_ENV.items():
         os.environ[key] = value
+    _offline_tldextract()
+
+
+def _offline_tldextract() -> None:
+    """EmailRecognizer w Presidio używa tldextract, który domyślnie pobiera listę domen
+    (Public Suffix List) z internetu. Podmieniamy go na wersję z listą wbudowaną w pakiet."""
+    import tldextract.tldextract as tld
+
+    if not getattr(tld.TLD_EXTRACTOR, "_anonimizator_offline", False):
+        extractor = tld.TLDExtract(suffix_list_urls=(), cache_dir=None)
+        extractor._anonimizator_offline = True  # type: ignore[attr-defined]
+        tld.TLD_EXTRACTOR = extractor

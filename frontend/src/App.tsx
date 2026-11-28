@@ -16,7 +16,11 @@ import { EngineStatusBadge } from './components/EngineStatusBadge';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { Dashboard } from './pages/Dashboard';
 import { Placeholder } from './pages/Placeholder';
+import { ProfilesPage } from './pages/ProfilesPage';
+import { TextPage } from './pages/TextPage';
 import { ROUTES } from './routes';
+
+const IMPLEMENTED = new Set(['/', '/tekst', '/profile']);
 
 const useStyles = makeStyles({
   shell: {
@@ -42,7 +46,7 @@ const useStyles = makeStyles({
     backgroundColor: tokens.colorNeutralBackground1,
     borderRight: `1px solid ${tokens.colorNeutralStroke2}`,
   },
-  main: { padding: '24px 32px', overflowY: 'auto' },
+  main: { padding: '24px 32px', overflowY: 'auto', overflowX: 'hidden', minWidth: 0 },
 });
 
 function usePrefersDark(): boolean {
@@ -90,7 +94,9 @@ export function App() {
         <main className={styles.main}>
           <Routes>
             <Route path="/" element={<Dashboard />} />
-            {ROUTES.filter((r) => r.path !== '/').map((r) => (
+            <Route path="/tekst" element={<TextPage />} />
+            <Route path="/profile" element={<ProfilesPage />} />
+            {ROUTES.filter((r) => !IMPLEMENTED.has(r.path)).map((r) => (
               <Route
                 key={r.path}
                 path={r.path}

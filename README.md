@@ -6,7 +6,15 @@ Działa w pełni offline, na pojedynczym stanowisku lub jako serwer dla ok. 10 u
 
 Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
 
-## Stan: Etap 1 (szkielet)
+## Stan: Etap 2 (tekst, profile, polskie rozpoznawacze)
+
+- Ekran **Tekst**: wykrywanie danych osobowych, kolorowe podświetlenie, szczegóły wykrycia (rozpoznawacz, wzorzec, wzmocnienie kontekstem, suma kontrolna), usuwanie fałszywych trafień, ręczne dodawanie fragmentów, anonimizacja i kopiowanie wyniku.
+- Ekran **Profile**: 4 profile wbudowane (tylko do odczytu), własne profile z wyborem typów danych, progiem pewności, operatorem domyślnym i operatorami dla typów, listą dozwolonych i zakazanych słów, słowami kontekstowymi; import i eksport YAML.
+- **Polskie rozpoznawacze** (`backend/app/recognizers/pl`): NIP, REGON, dowód osobisty, paszport, NRB, KRS, kod pocztowy, nr rejestracyjny, prawo jazdy, telefon PL (obok PESEL z Presidio).
+- API: `/api/profiles` (CRUD, `/import`, `/{id}/export`), `/api/entities`, `/api/text/analyze`, `/api/text/anonymize`.
+- Baza SQLite w `%LOCALAPPDATA%\Anonimizator` (migracje Alembic przy starcie).
+
+## Etap 1 (szkielet)
 
 - Backend FastAPI (`backend/app`): `/api/health`, `/api/engine/status`, `/api/engine/start`,
   dokumentacja API pod `/api/docs`. Silnik Presidio ładuje się w tle po starcie.
@@ -48,3 +56,4 @@ cd frontend; npm run lint; npm test
 | `ANONIMIZATOR_LANGUAGES` | `["pl","en"]` | języki analizowanych danych |
 | `ANONIMIZATOR_NLP_CONFIG_FILE` | – | własny YAML silnika NLP Presidio |
 | `ANONIMIZATOR_PRELOAD_ENGINE` | `true` | ładowanie silnika przy starcie |
+| `ANONIMIZATOR_DATA_DIR` | `%LOCALAPPDATA%\Anonimizator` | katalog bazy danych |

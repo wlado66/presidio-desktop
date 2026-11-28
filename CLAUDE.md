@@ -49,6 +49,8 @@ docs/               instrukcja użytkownika (PL)
 - Operatory anonimizacji w UI: replace, redact, mask, hash, encrypt, keep, (custom tylko przez admina, jako zapisane reguły, nie dowolny kod), deanonymize/decrypt.
 - **Offline**: zero wywołań do internetu. Ustaw `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, wyłącz telemetrię wszystkich bibliotek, modele i Tesseract tylko z paczki instalatora. Nie implementuj rozpoznawaczy chmurowych (Azure AI Language, AHDS, Document Intelligence, LangExtract/Azure OpenAI, operator AHDS surrogate). Frontend bez CDN i zewnętrznych fontów. Test w CI: backend uruchomiony z zablokowaną siecią przechodzi wszystkie testy.
 - Presidio samo pobiera brakujące modele spaCy z internetu (`spacy.cli.download`). Przed utworzeniem silnika zawsze sprawdzaj modele (`ensure_spacy_models_installed` w `backend/app/engines/presidio_engine.py`) i zgłaszaj czytelny błąd zamiast pobierania.
+- `EmailRecognizer` w Presidio używa `tldextract`, który domyślnie pobiera Public Suffix List z internetu. `enforce_offline()` podmienia go na wersję z listą wbudowaną; nie usuwaj tego.
+- Testy rozpoznawaczy używają `BlankSpacyNlpEngine` (`backend/tests/conftest.py`): tokenizacja i lematy bez modeli, więc działają słowa kontekstowe. Nie pobieraj modeli w testach.
 - Polskie modele spaCy używają etykiet `persName`, `placeName`, `geogName`, `orgName`, `date`, `time`; domyślne mapowanie Presidio ich nie zna. Utrzymuj `NER_ENTITY_MAPPING`.
 - Klucze AES przechowuj w Windows DPAPI (`win32crypt`) lub Credential Managerze (`keyring`), nigdy w SQLite ani w plikach konfiguracyjnych.
 - Pliki tymczasowe w katalogu z ACL tylko dla konta usługi; automatyczne czyszczenie po N godzinach (ustawienie, domyślnie 24h).
