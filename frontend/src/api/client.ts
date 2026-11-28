@@ -59,6 +59,8 @@ export interface Detection {
   text?: string | null;
   explanation?: Explanation | null;
   manual?: boolean;
+  /** Odznaczone w przeglądzie: zostaje na liście, ale nie jest anonimizowane. */
+  excluded?: boolean;
 }
 
 export interface AnonymizedItem {
@@ -306,6 +308,12 @@ export const documentsApi = {
     request<WorkItemSummary>(
       `/api/documents/${id}/detections`,
       json('PUT', { segment_id: segmentId, detections }),
+    ),
+  /** Zaznacza/odznacza naraz wszystkie wykrycia (opcjonalnie tylko podanych typów). */
+  setSelection: (id: string, included: boolean, entityTypes: string[] | null = null) =>
+    request<WorkItem>(
+      `/api/documents/${id}/selection`,
+      json('PUT', { included, entity_types: entityTypes }),
     ),
   export: (
     id: string,

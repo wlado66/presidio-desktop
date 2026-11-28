@@ -25,6 +25,7 @@ const useStyles = makeStyles({
     font: 'inherit',
   },
   compact: { minHeight: 'auto' },
+  excluded: { opacity: 0.45, textDecorationLine: 'line-through' },
   selected: { outline: `2px solid ${tokens.colorBrandStroke1}`, outlineOffset: '1px' },
 });
 
@@ -77,13 +78,17 @@ export function HighlightedText({
     parts.push(
       <Tooltip
         key={`${index}-${d.start}`}
-        content={`${entityLabel(t, d.entity_type)} · ${Math.round(d.score * 100)}%`}
+        content={`${entityLabel(t, d.entity_type)} · ${Math.round(d.score * 100)}%${
+          d.excluded ? ` · ${t('review.excluded')}` : ''
+        }`}
         relationship="label"
       >
         <mark
           role="button"
           tabIndex={0}
-          className={`${styles.mark} ${selected === index ? styles.selected : ''}`}
+          className={`${styles.mark} ${selected === index ? styles.selected : ''} ${
+            d.excluded ? styles.excluded : ''
+          }`}
           style={{ backgroundColor: entityColor(d.entity_type) }}
           onClick={() => onSelect(index)}
           onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onSelect(index)}

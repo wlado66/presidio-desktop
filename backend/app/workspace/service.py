@@ -318,6 +318,19 @@ class Workspace:
             self.save(item)
             return item
 
+    def set_included(
+        self, item_id: str, owner: str, included: bool, entity_types: list[str] | None = None
+    ) -> WorkItem:
+        """Zaznacza lub odznacza naraz wszystkie wykrycia (opcjonalnie tylko podanych typów)."""
+        with self.lock(item_id):
+            item = self.get(item_id, owner)
+            for segment in item.segments:
+                for d in segment.detections:
+                    if entity_types is None or d.entity_type in entity_types:
+                        d.excluded = not included
+            self.save(item)
+            return item
+
     # --- eksport --------------------------------------------------------------------
     def export(
         self,
@@ -339,17 +352,19 @@ class Workspace:
         keep_types = {e for e, op in profile.operators.items() if op.type == "keep"}
         default_keep = profile.default_operator.type == "keep"
         for segment in item.segments:
-            if not segment.detections:
+            # tylko wykrycia zaznaczone w przeglądzie (z ręcznymi dodatkami)
+            selected = text_service.active(segment.detections)
+            if not selected:
                 continue
             try:
                 result = text_service.anonymize(
-                    anonymizer, segment.text, segment.detections, profile, encryption_key
+                    anonymizer, segment.text, selected, profile, encryption_key
                 )
             except ValueError as exc:
                 raise WorkspaceError(str(exc), 422) from exc
             replacements[segment.id] = result.text
-            spans[segment.id] = _spans(segment.detections, result.items)
-            for d in segment.detections:
+            spans[segment.id] = _spans(selected, result.items)
+            for d in selected:
                 kept = d.entity_type in keep_types or (
                     default_keep and d.entity_type not in profile.operators
                 )

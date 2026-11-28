@@ -119,6 +119,19 @@
     "review_warning": "Przejrzyj listę wykryć przed anonimizacją. Możesz usuwać fałszywe trafienia i dodawać pominięte fragmenty.",
     "stale": "Tekst zmienił się po analizie. Uruchom wykrywanie ponownie."
   },
+  "review": {
+    "col_include": "Anonimizuj",
+    "col_location": "Miejsce",
+    "toggle": "Anonimizuj „{{text}}”",
+    "select_all": "Zaznacz wszystkie",
+    "select_none": "Odznacz wszystkie",
+    "filter": "Typ danych",
+    "filter_all": "Wszystkie typy",
+    "selected_count": "Zaznaczone do anonimizacji: {{selected}} z {{total}}",
+    "excluded": "odznaczone – nie będzie anonimizowane",
+    "manual_hint": "Brakuje czegoś? Zaznacz myszą fragment w podglądzie poniżej i wybierz typ danych.",
+    "export_only_selected": "Eksport obejmie tylko zaznaczone wykrycia i ręczne dodatki."
+  },
   "profiles": {
     "list": "Profile",
     "builtin": "wbudowany",

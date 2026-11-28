@@ -119,6 +119,19 @@
     "review_warning": "Review the detections before anonymizing. You can remove false positives and add missed fragments.",
     "stale": "The text changed after analysis. Run detection again."
   },
+  "review": {
+    "col_include": "Anonymize",
+    "col_location": "Location",
+    "toggle": "Anonymize “{{text}}”",
+    "select_all": "Select all",
+    "select_none": "Deselect all",
+    "filter": "Data type",
+    "filter_all": "All types",
+    "selected_count": "Selected for anonymization: {{selected}} of {{total}}",
+    "excluded": "deselected – will not be anonymized",
+    "manual_hint": "Something missing? Select a fragment in the preview below with the mouse and choose a data type.",
+    "export_only_selected": "The export will include only selected detections and manual additions."
+  },
   "profiles": {
     "list": "Profiles",
     "builtin": "built-in",

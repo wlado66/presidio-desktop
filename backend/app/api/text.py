@@ -88,6 +88,6 @@ def anonymize_text(
         )
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
-    counts = audit.count_types(d.entity_type for d in req.detections)
+    counts = audit.count_types(d.entity_type for d in service.active(req.detections))
     audit.record(request.app.state.db.sessionmaker, owner, "anonymize_text", None, counts)
     return result

@@ -84,9 +84,14 @@ def run_batch(
         try:
             item = get_item()
             row["plik"] = item.filename
-            item = workspace.analyze(item.id, owner, analyzer, profile, profile_id)
+            # Plik już przejrzany tym samym profilem: zachowujemy wybór z przeglądu
+            # (odznaczone wykrycia i ręczne dodatki) zamiast analizować od nowa.
+            if not (item.status == "review" and item.profile_id == profile_id):
+                item = workspace.analyze(item.id, owner, analyzer, profile, profile_id)
             row["uwagi"] = " | ".join(item.warnings)
-            counts = Counter(d.entity_type for s in item.segments for d in s.detections)
+            counts = Counter(
+                d.entity_type for s in item.segments for d in s.detections if not d.excluded
+            )
             _, info, local = workspace.export(
                 item.id, owner, anonymizer, profile, encryption_key, target_dir, note
             )

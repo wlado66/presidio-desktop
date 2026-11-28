@@ -34,11 +34,13 @@ import {
   triggerDownload,
   usesEncryption,
   waitForJob,
+  type Detection,
   type DocumentsInfo,
   type ExportInfo,
   type WorkItem,
   type WorkItemSummary,
 } from '../api/client';
+import { DetectionTable, type DetectionRow } from '../components/DetectionTable';
 import { ExportChecks } from '../components/ExportChecks';
 import { NoteEditor, noteForExport, useNoteOptions } from '../components/NoteEditor';
 import { SegmentReview } from '../components/SegmentReview';
@@ -99,6 +101,21 @@ export function DocumentsPage() {
   const [dragging, setDragging] = useState(false);
   const { note, setNote, persist } = useNoteOptions();
   const fileInput = useRef<HTMLInputElement>(null);
+  // Bieżący stan pliku (bez czekania na render) i kolejka zapisów przeglądu: szybkie
+  // klikanie checkboxów nie gubi zmian, a przełączenie pliku i eksport czekają na zapis.
+  const itemRef = useRef<WorkItem | null>(null);
+  const saves = useRef<Promise<unknown>>(Promise.resolve());
+
+  const showItem = useCallback((next: WorkItem | null) => {
+    itemRef.current = next;
+    setItem(next);
+  }, []);
+
+  const queueSave = useCallback(<T,>(save: () => Promise<T>): Promise<T> => {
+    const run = saves.current.then(save, save);
+    saves.current = run.catch(() => undefined);
+    return run;
+  }, []);
 
   const fail = useCallback(
     (e: unknown) => {
@@ -132,14 +149,21 @@ export function DocumentsPage() {
     setLastExport(null);
     setShowAll(false);
     if (!selectedId) {
-      setItem(null);
+      showItem(null);
       return;
     }
-    documentsApi.get(selectedId).then((full) => {
-      setItem(full);
-      if (full.profile_id) setProfileId(full.profile_id);
-    }, fail);
-  }, [selectedId, fail]);
+    let current = true;
+    saves.current
+      .then(() => documentsApi.get(selectedId))
+      .then((full) => {
+        if (!current) return;
+        showItem(full);
+        if (full.profile_id) setProfileId(full.profile_id);
+      }, fail);
+    return () => {
+      current = false;
+    };
+  }, [selectedId, fail, showItem]);
 
   const profile = profiles.find((p) => p.id === profileId) ?? null;
   const entities = useEntities(profile?.language ?? 'pl');
@@ -191,7 +215,7 @@ export function DocumentsPage() {
         setProgress({ done: j.progress, total: j.total }),
       );
       if (final.status === 'error') throw new Error(final.message ?? '');
-      setItem(await documentsApi.get(item.id));
+      showItem(await documentsApi.get(item.id));
       await reload();
     } catch (e) {
       fail(e);
@@ -203,16 +227,42 @@ export function DocumentsPage() {
 
   const updateSegment = async (
     segmentId: string,
-    detections: WorkItem['segments'][0]['detections'],
+    change: (detections: Detection[]) => Detection[],
   ) => {
-    if (!item) return;
-    setItem({
-      ...item,
-      segments: item.segments.map((s) => (s.id === segmentId ? { ...s, detections } : s)),
+    const current = itemRef.current;
+    const segment = current?.segments.find((s) => s.id === segmentId);
+    if (!current || !segment) return;
+    const detections = change(segment.detections);
+    showItem({
+      ...current,
+      segments: current.segments.map((s) => (s.id === segmentId ? { ...s, detections } : s)),
     });
     setLastExport(null);
     try {
-      await documentsApi.setDetections(item.id, segmentId, detections);
+      await queueSave(() => documentsApi.setDetections(current.id, segmentId, detections));
+      await reload();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const setAllIncluded = async (included: boolean, entityType: string | null) => {
+    const current = itemRef.current;
+    if (!current) return;
+    const match = (d: Detection) => entityType === null || d.entity_type === entityType;
+    showItem({
+      ...current,
+      segments: current.segments.map((s) => ({
+        ...s,
+        detections: s.detections.map((d) => (match(d) ? { ...d, excluded: !included } : d)),
+      })),
+    });
+    setLastExport(null);
+    try {
+      const saved = await queueSave(() =>
+        documentsApi.setSelection(current.id, included, entityType === null ? null : [entityType]),
+      );
+      if (itemRef.current?.id === saved.id) showItem(saved);
       await reload();
     } catch (e) {
       fail(e);
@@ -230,6 +280,7 @@ export function DocumentsPage() {
     }
     setBusy('export');
     try {
+      await saves.current; // eksport dopiero po zapisaniu wyboru z przeglądu
       const resp = await documentsApi.export(item.id, {
         encryptionKey,
         targetDir,
@@ -258,6 +309,19 @@ export function DocumentsPage() {
   };
 
   const withDetections = item?.segments.filter((s) => s.detections.length) ?? [];
+  const rows: DetectionRow[] =
+    item?.segments.flatMap((segment, segIndex) =>
+      segment.detections.map((d, index) => ({
+        key: `${segIndex}:${index}`,
+        detection: d,
+        text: segment.text.slice(d.start, d.end),
+        location: segment.location,
+      })),
+    ) ?? [];
+  const rowTarget = (key: string) => {
+    const [segIndex, index] = key.split(':').map(Number);
+    return { segmentId: item?.segments[segIndex]?.id ?? '', index };
+  };
   const visibleSegments = showAll ? (item?.segments ?? []) : withDetections;
   const needsKey = profile ? usesEncryption(profile) : false;
   const extensions = info?.extensions.join(', ') ?? '.docx, .xlsx, .txt, .csv';
@@ -479,10 +543,29 @@ export function DocumentsPage() {
                 <MessageBar intent="info" layout="multiline">
                   <MessageBarBody>
                     {withDetections.length
-                      ? t('text.review_warning')
+                      ? `${t('text.review_warning')} ${t('review.export_only_selected')}`
                       : t('documents.no_detections')}
                   </MessageBarBody>
                 </MessageBar>
+                {rows.length > 0 && (
+                  <DetectionTable
+                    rows={rows}
+                    showLocation
+                    disabled={!!busy}
+                    onToggle={(key, included) => {
+                      const { segmentId, index } = rowTarget(key);
+                      void updateSegment(segmentId, (list) =>
+                        list.map((d, i) => (i === index ? { ...d, excluded: !included } : d)),
+                      );
+                    }}
+                    onSetAll={(included, entityType) => void setAllIncluded(included, entityType)}
+                    onRemove={(key) => {
+                      const { segmentId, index } = rowTarget(key);
+                      void updateSegment(segmentId, (list) => list.filter((_, i) => i !== index));
+                    }}
+                  />
+                )}
+                <Caption1>{t('review.manual_hint')}</Caption1>
                 <div className={styles.row}>
                   <Body1Strong>
                     {t('documents.segments', { count: withDetections.length })}
@@ -503,7 +586,9 @@ export function DocumentsPage() {
                     key={segment.id}
                     segment={segment}
                     entityOptions={entityOptions}
-                    onChange={(detections) => void updateSegment(segment.id, detections)}
+                    onAdd={(detection) =>
+                      void updateSegment(segment.id, (list) => [...list, detection])
+                    }
                   />
                 ))}
               </>
