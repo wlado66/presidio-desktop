@@ -18,7 +18,7 @@ def main(argv: list[str]) -> int:
         print("Użycie: python -m app.auth.hash_cli WEJŚCIE WYJŚCIE", file=sys.stderr)  # noqa: T201
         return 2
     source, target = Path(argv[0]), Path(argv[1])
-    password = source.read_text(encoding="utf-8").rstrip("\r\n")
+    password = source.read_text(encoding="utf-8-sig").rstrip("\r\n")
     if len(password) < MIN_LENGTH:
         print(f"Hasło musi mieć co najmniej {MIN_LENGTH} znaków.", file=sys.stderr)  # noqa: T201
         return 1

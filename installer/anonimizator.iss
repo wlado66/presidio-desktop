@@ -340,12 +340,15 @@ var
   InFile, OutFile: String;
   Code: Integer;
   Raw: AnsiString;
+  Pwd: TArrayOfString;
 begin
   Result := False;
   InFile := ExpandConstant('{tmp}\haslo.txt');
   OutFile := ExpandConstant('{tmp}\skrot.txt');
   { Hasło trafia do pliku w prywatnym katalogu tymczasowym instalatora i jest od razu usuwane. }
-  if SaveStringToFile(InFile, AdminPage.Values[1], False) then
+  SetArrayLength(Pwd, 1);
+  Pwd[0] := AdminPage.Values[1];
+  if SaveStringsToUTF8File(InFile, Pwd, False) then
   begin
     if Exec(ExpandConstant('{app}\python\python.exe'), '-m app.auth.hash_cli "' + InFile + '" "' + OutFile + '"',
       ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
@@ -362,60 +365,63 @@ begin
   FileCopy(Source, Target, False);
 end;
 
+var
+  ConfigLines: TArrayOfString;
+
+{ Pascal Script nie ma procedur zagnieżdżonych, stąd tablica globalna. }
+procedure AddConfigLine(Line: String);
+var
+  N: Integer;
+begin
+  N := GetArrayLength(ConfigLines);
+  SetArrayLength(ConfigLines, N + 1);
+  ConfigLines[N] := Line;
+end;
+
 procedure WriteConfig;
 var
-  Lines: TArrayOfString;
-  N: Integer;
   Cert, Key, Ca, Hash: String;
-
-  procedure Add(Line: String);
-  begin
-    SetArrayLength(Lines, N + 1);
-    Lines[N] := Line;
-    N := N + 1;
-  end;
-
 begin
-  N := 0;
-  Add('# Konfiguracja Anonimizatora (utworzona przez instalator). Opis zmiennych: README.md');
-  Add('ANONIMIZATOR_LANGUAGES=' + Languages);
+  SetArrayLength(ConfigLines, 0);
+  AddConfigLine('# Konfiguracja Anonimizatora (utworzona przez instalator). Opis zmiennych: README.md');
+  AddConfigLine('ANONIMIZATOR_LANGUAGES=' + Languages);
   if WizardIsComponentSelected('ocr') then
-    Add('ANONIMIZATOR_TESSERACT_CMD=' + Quote(ExpandConstant('{app}\tesseract\tesseract.exe')));
+    AddConfigLine('ANONIMIZATOR_TESSERACT_CMD=' + Quote(ExpandConstant('{app}\tesseract\tesseract.exe')));
   if not ServerMode then
-    Add('ANONIMIZATOR_MODE=station')
+    AddConfigLine('ANONIMIZATOR_MODE=station')
   else
   begin
     CopyIntoData(Trim(NetPage.Values[1]), 'serwer.crt', Cert);
     CopyIntoData(Trim(NetPage.Values[2]), 'serwer.key', Key);
-    Add('ANONIMIZATOR_MODE=server');
-    Add('ANONIMIZATOR_HOST=0.0.0.0');
-    Add('ANONIMIZATOR_PORT=' + Trim(NetPage.Values[0]));
-    Add('ANONIMIZATOR_DATA_DIR=' + Quote(ExpandConstant('{commonappdata}\Anonimizator')));
-    Add('ANONIMIZATOR_SSL_CERTFILE=' + Quote(Cert));
-    Add('ANONIMIZATOR_SSL_KEYFILE=' + Quote(Key));
-    Add('ANONIMIZATOR_LDAP_URL=' + Quote(Trim(AdPage.Values[0])));
-    Add('ANONIMIZATOR_LDAP_DOMAIN=' + Quote(Trim(AdPage.Values[1])));
-    Add('ANONIMIZATOR_LDAP_BASE_DN=' + Quote(Trim(AdPage.Values[2])));
+    AddConfigLine('ANONIMIZATOR_MODE=server');
+    AddConfigLine('ANONIMIZATOR_HOST=0.0.0.0');
+    AddConfigLine('ANONIMIZATOR_PORT=' + Trim(NetPage.Values[0]));
+    AddConfigLine('ANONIMIZATOR_DATA_DIR=' + Quote(ExpandConstant('{commonappdata}\Anonimizator')));
+    AddConfigLine('ANONIMIZATOR_SSL_CERTFILE=' + Quote(Cert));
+    AddConfigLine('ANONIMIZATOR_SSL_KEYFILE=' + Quote(Key));
+    AddConfigLine('ANONIMIZATOR_LDAP_URL=' + Quote(Trim(AdPage.Values[0])));
+    AddConfigLine('ANONIMIZATOR_LDAP_DOMAIN=' + Quote(Trim(AdPage.Values[1])));
+    AddConfigLine('ANONIMIZATOR_LDAP_BASE_DN=' + Quote(Trim(AdPage.Values[2])));
     if Trim(AdPage.Values[3]) <> '' then
     begin
       CopyIntoData(Trim(AdPage.Values[3]), 'ca-domeny.crt', Ca);
-      Add('ANONIMIZATOR_LDAP_CA_FILE=' + Quote(Ca));
+      AddConfigLine('ANONIMIZATOR_LDAP_CA_FILE=' + Quote(Ca));
     end;
-    Add('ANONIMIZATOR_GROUP_USERS=' + Quote(Trim(AdPage.Values[4])));
-    Add('ANONIMIZATOR_GROUP_ADMINS=' + Quote(Trim(AdPage.Values[5])));
-    Add('ANONIMIZATOR_GROUP_DEANONYMIZE=' + Quote(Trim(AdPage.Values[6])));
+    AddConfigLine('ANONIMIZATOR_GROUP_USERS=' + Quote(Trim(AdPage.Values[4])));
+    AddConfigLine('ANONIMIZATOR_GROUP_ADMINS=' + Quote(Trim(AdPage.Values[5])));
+    AddConfigLine('ANONIMIZATOR_GROUP_DEANONYMIZE=' + Quote(Trim(AdPage.Values[6])));
     if AdminPage.Values[1] <> '' then
     begin
       if HashAdminPassword(Hash) and (Hash <> '') then
       begin
-        Add('ANONIMIZATOR_LOCAL_ADMIN_USER=' + Quote(Lowercase(Trim(AdminPage.Values[0]))));
-        Add('ANONIMIZATOR_LOCAL_ADMIN_HASH=' + Quote(Hash));
+        AddConfigLine('ANONIMIZATOR_LOCAL_ADMIN_USER=' + Quote(Lowercase(Trim(AdminPage.Values[0]))));
+        AddConfigLine('ANONIMIZATOR_LOCAL_ADMIN_HASH=' + Quote(Hash));
       end
       else
         MsgBox(CustomMessage('ErrHash'), mbError, MB_OK);
     end;
   end;
-  SaveStringsToUTF8File(ConfigPath, Lines, False);
+  SaveStringsToUTF8File(ConfigPath, ConfigLines, False);
 end;
 
 procedure RunHidden(FileName, Params: String);
