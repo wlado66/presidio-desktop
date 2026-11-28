@@ -1,0 +1,32 @@
+{
+  "app": { "title": "Anonymizer" },
+  "nav": {
+    "dashboard": "Dashboard",
+    "text": "Text",
+    "documents": "Documents",
+    "images": "Images",
+    "tables": "Tabular data",
+    "batch": "Batch processing",
+    "deanonymize": "De-anonymize",
+    "profiles": "Anonymization profiles",
+    "recognizers": "Recognizers",
+    "settings": "Settings",
+    "audit": "Audit log & statistics",
+    "help": "Help"
+  },
+  "engine": {
+    "not_started": "Engine not started",
+    "loading": "Starting engine…",
+    "ready": "Engine ready",
+    "error": "Engine error",
+    "unreachable": "Service unreachable",
+    "retry": "Restart"
+  },
+  "language": { "label": "Interface language", "pl": "Polski", "en": "English" },
+  "placeholder": "This feature will arrive in a later stage.",
+  "dashboard": {
+    "welcome": "Welcome to Anonymizer",
+    "intro": "Detect and hide personal data in text, documents, tables and images. Everything runs locally, offline.",
+    "warning": "Automatic detection does not guarantee that all personal data is found. Always review the result before sharing it."
+  }
+}

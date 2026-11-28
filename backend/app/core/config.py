@@ -1,0 +1,38 @@
+"""Konfiguracja aplikacji (zmienne środowiskowe z prefiksem ANONIMIZATOR_)."""
+
+from enum import StrEnum
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Mode(StrEnum):
+    """Tryb pracy aplikacji."""
+
+    STATION = "station"
+    SERVER = "server"
+
+
+class Settings(BaseSettings):
+    """Ustawienia odczytywane ze środowiska."""
+
+    model_config = SettingsConfigDict(env_prefix="ANONIMIZATOR_", env_file=".env", extra="ignore")
+
+    mode: Mode = Mode.STATION
+    host: str = "127.0.0.1"
+    port: int = 8765
+    # Konfiguracja silnika NLP Presidio (YAML). Puste = konfiguracja wbudowana.
+    nlp_config_file: Path | None = None
+    # Języki analizowanych danych.
+    languages: list[str] = ["pl", "en"]
+    # Ładowanie silnika przy starcie aplikacji (w testach wyłączone).
+    preload_engine: bool = True
+    # Katalog ze zbudowanym frontendem (frontend/dist).
+    frontend_dist: Path = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Zwraca ustawienia (pamięć podręczna na czas działania procesu)."""
+    return Settings()

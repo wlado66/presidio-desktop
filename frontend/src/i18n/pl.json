@@ -1,0 +1,32 @@
+{
+  "app": { "title": "Anonimizator" },
+  "nav": {
+    "dashboard": "Pulpit",
+    "text": "Tekst",
+    "documents": "Dokumenty",
+    "images": "Obrazy",
+    "tables": "Dane tabelaryczne",
+    "batch": "Przetwarzanie wsadowe",
+    "deanonymize": "Deanonimizacja",
+    "profiles": "Profile anonimizacji",
+    "recognizers": "Rozpoznawacze",
+    "settings": "Ustawienia",
+    "audit": "Dziennik i statystyki",
+    "help": "Pomoc"
+  },
+  "engine": {
+    "not_started": "Silnik nieuruchomiony",
+    "loading": "Uruchamianie silnika…",
+    "ready": "Silnik gotowy",
+    "error": "Błąd silnika",
+    "unreachable": "Brak połączenia z usługą",
+    "retry": "Uruchom ponownie"
+  },
+  "language": { "label": "Język interfejsu", "pl": "Polski", "en": "English" },
+  "placeholder": "Ta funkcja pojawi się w kolejnym etapie.",
+  "dashboard": {
+    "welcome": "Witaj w Anonimizatorze",
+    "intro": "Wykrywaj i ukrywaj dane osobowe w tekstach, dokumentach, tabelach i obrazach. Wszystko działa lokalnie, bez internetu.",
+    "warning": "Automatyczne wykrywanie nie gwarantuje znalezienia wszystkich danych osobowych. Zawsze przejrzyj wynik przed udostępnieniem."
+  }
+}
