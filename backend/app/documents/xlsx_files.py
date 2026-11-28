@@ -22,6 +22,9 @@ def _cell_text(value: Any) -> str | None:
     return None
 
 
+NOTE_SHEET = "Wyłączenie jawności"
+
+
 class XlsxHandler(DocumentHandler):
     extensions = (".xlsx",)
 
@@ -104,6 +107,20 @@ class XlsxHandler(DocumentHandler):
         ):
             setattr(props, name, None)
         wb.save(target)
+
+    def append_note(self, path: Path, lines: list[str]) -> bool:
+        wb = openpyxl.load_workbook(path)
+        used = {ws.title for ws in wb.worksheets}
+        title, n = NOTE_SHEET, 2
+        while title in used:
+            title = f"{NOTE_SHEET} ({n})"
+            n += 1
+        ws = wb.create_sheet(title)
+        for row, line in enumerate(lines, start=1):
+            ws.cell(row=row, column=1, value=line)
+        ws.column_dimensions["A"].width = 120
+        wb.save(path)
+        return True
 
     def all_text(self, path: Path) -> str:
         wb = openpyxl.load_workbook(path)

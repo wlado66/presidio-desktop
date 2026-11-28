@@ -43,6 +43,18 @@ class DocumentHandler(ABC):
         a handler sam rozkłada zmiany na fragmenty formatowania.
         """
 
+    def append_note(self, path: Path, lines: list[str]) -> bool:
+        """Dopisuje przypis do gotowego eksportu (plik aplikacji, nie oryginał).
+
+        False: format nie pozwala dopisać przypisu bez psucia struktury (np. CSV);
+        wtedy przypis trafia do osobnego pliku tekstowego obok eksportu.
+        """
+        return False
+
+    def warnings(self, source: Path) -> list[str]:
+        """Uwagi dla użytkownika po wczytaniu pliku (np. pominięte elementy archiwum)."""
+        return []
+
     def all_text(self, path: Path) -> str:
         """Cały tekst pliku (do weryfikacji eksportu). Domyślnie suma segmentów."""
         return "\n".join(s.text for s in self.extract(path))

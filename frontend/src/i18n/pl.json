@@ -188,7 +188,8 @@
     "add": "Dodaj",
     "select_item": "Wybierz plik z listy albo otwórz nowy.",
     "saving": "Zapisywanie…",
-    "exporting": "Eksportowanie…"
+    "exporting": "Eksportowanie…",
+    "warnings": "Uwagi do pliku:"
   },
   "batch": {
     "source": "Pliki źródłowe",
@@ -212,6 +213,30 @@
     "note": "Przetwarzanie wsadowe anonimizuje pliki bez ręcznego przeglądu. Oryginały pozostają bez zmian. Sprawdź raport i pliki oznaczone „do sprawdzenia”.",
     "status_ok": "bez uwag",
     "status_check": "do sprawdzenia",
-    "status_error": "błąd"
+    "status_error": "błąd",
+    "col_notes": "Uwagi"
+  },
+  "note": {
+    "title": "Przypis w eksporcie",
+    "udip": "Dodaj przypis o wyłączeniu jawności (art. 8 ust. 5 ustawy o dostępie do informacji publicznej)",
+    "person": "Imię i nazwisko osoby dokonującej wyłączenia",
+    "basis": "Podstawa prawna",
+    "basis_privacy": "art. 5 ust. 2 – prywatność osoby fizycznej",
+    "basis_business": "art. 5 ust. 2 – tajemnica przedsiębiorcy",
+    "basis_statutory": "art. 5 ust. 1 – tajemnica ustawowo chroniona",
+    "secret_name": "Rodzaj tajemnicy",
+    "secret_placeholder": "np. tajemnica skarbowa",
+    "custom": "Dodaj przypis własny",
+    "custom_text": "Treść przypisu własnego",
+    "custom_hint": "Np. przypis dotyczący oświadczeń majątkowych (art. 24i ust. 1 ustawy o samorządzie gminnym). Treść wpisujesz samodzielnie.",
+    "saved": "Zapisane przypisy",
+    "saved_pick": "Wybierz zapisany przypis",
+    "delete_saved": "Usuń „{{name}}”",
+    "save_as": "Zapisz ten przypis pod nazwą",
+    "save": "Zapisz przypis",
+    "preview": "Podgląd przypisu",
+    "added": "Dodano przypis na końcu pliku",
+    "added_file": "Przypis zapisano w osobnym pliku tekstowym",
+    "values_in_note": "Przypis zawiera {{count}} zanonimizowanych wartości. Popraw jego treść."
   }
 }

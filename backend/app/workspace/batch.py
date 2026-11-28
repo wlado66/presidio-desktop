@@ -56,6 +56,7 @@ def run_batch(
     source_paths: list[Path],
     target_dir: Path | None,
     encryption_key: str | None,
+    note: list[str] | None = None,
 ) -> dict[str, Any]:
     total = len(item_ids) + len(source_paths)
     rows: list[dict[str, Any]] = []
@@ -74,17 +75,21 @@ def run_batch(
             "eksport": "",
             "oryginał_bez_zmian": "",
             "pozostałe_wartości": "",
+            "uwagi": "",
         }
         try:
             item = get_item()
             row["plik"] = item.filename
             item = workspace.analyze(item.id, owner, analyzer, profile, profile_id)
+            row["uwagi"] = " | ".join(item.warnings)
             counts = Counter(d.entity_type for s in item.segments for d in s.detections)
             _, info, local = workspace.export(
-                item.id, owner, anonymizer, profile, encryption_key, target_dir
+                item.id, owner, anonymizer, profile, encryption_key, target_dir, note
             )
             exported.append(local)
-            clean = info.original_unchanged and info.leaked_values == 0
+            if info.note_file:
+                exported.append(local.with_name(info.note_file))
+            clean = info.original_unchanged and info.leaked_values == 0 and not item.warnings
             row.update(
                 status="bez uwag" if clean else "do sprawdzenia",
                 kod="ok" if clean else "check",
@@ -145,6 +150,7 @@ def _report_csv(rows: list[dict[str, Any]]) -> str:
         "eksport",
         "oryginał_bez_zmian",
         "pozostałe_wartości",
+        "uwagi",
     ]
     writer = csv.DictWriter(buf, fieldnames=fields, delimiter=";", extrasaction="ignore")
     writer.writeheader()

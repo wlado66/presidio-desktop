@@ -46,3 +46,24 @@ class Job(Base):
     result: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SavedFootnote(Base):
+    """Nazwany przypis własny do ponownego użycia (treść wpisana przez użytkownika, bez PII)."""
+
+    __tablename__ = "footnotes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class UserPreference(Base):
+    """Ustawienia użytkownika (np. domyślny przypis). Klucz: właściciel + nazwa."""
+
+    __tablename__ = "user_preferences"
+
+    owner: Mapped[str] = mapped_column(String(120), primary_key=True)
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[dict[str, Any]] = mapped_column(JSON)

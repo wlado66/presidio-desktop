@@ -19,6 +19,7 @@ const SUMMARY = {
   profile_id: 1,
   detections: 1,
   exports: [],
+  warnings: ['Pominięto (format nieobsługiwany, nie trafi do eksportu): skan.pdf'],
   expires_at: '2026-11-29T10:00:00Z',
 };
 
@@ -46,6 +47,18 @@ function setup() {
     'GET /api/documents': () => [SUMMARY],
     'GET /api/documents/abc': () => ITEM,
     'PUT /api/documents/abc/detections': () => SUMMARY,
+    'GET /api/preferences/note': () => ({
+      udip: true,
+      basis: 'privacy',
+      person: 'Anna Urzędnik',
+      secret_name: '',
+      custom_text: '',
+    }),
+    'PUT /api/preferences/note': (_u, i) => JSON.parse(String(i?.body)),
+    'GET /api/footnotes': () => [{ id: 1, name: 'Oświadczenia', text: 'Art. 24i ust. 1' }],
+    'POST /api/notes/preview': () => ({
+      lines: ['Wyłączenia jawności dokonał(a): Anna Urzędnik.'],
+    }),
     'POST /api/documents/abc/export': () => ({
       export: {
         filename: 'umowa_zanonimizowany.docx',
@@ -53,6 +66,9 @@ function setup() {
         saved_to: null,
         original_unchanged: true,
         leaked_values: 0,
+        note_added: true,
+        note_file: null,
+        note_values: 0,
       },
       download_url: '/api/documents/abc/exports/umowa_zanonimizowany.docx',
     }),
@@ -90,4 +106,30 @@ test('usunięcie wykrycia zapisuje przegląd, eksport pokazuje weryfikację', as
   fireEvent.click(screen.getByRole('button', { name: 'Eksportuj zanonimizowany plik' }));
   expect(await screen.findByText(/Oryginał bez zmian/)).toBeInTheDocument();
   expect(screen.getByText(/W eksporcie nie zostały wykryte wartości/)).toBeInTheDocument();
+});
+
+test('eksport wysyła przypis o wyłączeniu jawności i pokazuje uwagi do pliku', async () => {
+  const fetchMock = setup();
+  render(<DocumentsPage />);
+  fireEvent.click(await screen.findByRole('button', { name: /umowa\.docx/ }));
+  expect(await screen.findByText(/skan\.pdf/)).toBeInTheDocument();
+  const udip = await screen.findByRole('checkbox', { name: /Dodaj przypis o wyłączeniu jawności/ });
+  await waitFor(() => expect(udip).toBeChecked());
+  expect(
+    await screen.findByText(/Wyłączenia jawności dokonał\(a\): Anna Urzędnik/),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Dodaj przypis własny' }));
+  fireEvent.change(screen.getByRole('textbox', { name: /Treść przypisu własnego/ }), {
+    target: { value: 'Oświadczenie majątkowe' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Eksportuj zanonimizowany plik' }));
+  expect(await screen.findByText('Dodano przypis na końcu pliku')).toBeInTheDocument();
+  const exp = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/export'));
+  expect(JSON.parse(String(exp![1]!.body)).note).toEqual({
+    udip: true,
+    basis: 'privacy',
+    person: 'Anna Urzędnik',
+    secret_name: '',
+    custom_text: 'Oświadczenie majątkowe',
+  });
 });

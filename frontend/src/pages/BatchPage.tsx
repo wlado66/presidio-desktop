@@ -31,6 +31,7 @@ import {
   type BatchRow,
   type Job,
 } from '../api/client';
+import { NoteEditor, noteForExport, useNoteOptions } from '../components/NoteEditor';
 import { pickFolder, useDesktop } from '../desktop';
 import { useProfiles } from '../hooks';
 
@@ -55,6 +56,7 @@ export function BatchPage() {
   const [job, setJob] = useState<Job | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { note, setNote, persist } = useNoteOptions();
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -78,7 +80,9 @@ export function BatchPage() {
         source_dir: desktop ? sourceDir : null,
         target_dir: desktop ? targetDir : null,
         encryption_key: encryptionKey || null,
+        note: noteForExport(note),
       });
+      void persist(note);
       const final = await waitForJob(started.id, setJob);
       if (final.status === 'error') throw new Error(final.message ?? '');
     } catch (e) {
@@ -181,6 +185,12 @@ export function BatchPage() {
             />
           </Field>
         )}
+      </div>
+
+      <Body1Strong>{t('note.title')}</Body1Strong>
+      <NoteEditor value={note} onChange={setNote} />
+
+      <div className={styles.row}>
         <Button
           appearance="primary"
           icon={<PlayRegular />}
@@ -228,6 +238,7 @@ export function BatchPage() {
                 <TableHeaderCell>{t('batch.col_status')}</TableHeaderCell>
                 <TableHeaderCell>{t('batch.col_count')}</TableHeaderCell>
                 <TableHeaderCell>{t('batch.col_types')}</TableHeaderCell>
+                <TableHeaderCell>{t('batch.col_notes')}</TableHeaderCell>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -241,6 +252,7 @@ export function BatchPage() {
                   </TableCell>
                   <TableCell>{r.wykrycia}</TableCell>
                   <TableCell className={styles.cell}>{r.typy}</TableCell>
+                  <TableCell className={styles.cell}>{r.uwagi}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

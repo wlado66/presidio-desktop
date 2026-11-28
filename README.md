@@ -6,7 +6,14 @@ Działa w pełni offline, na pojedynczym stanowisku lub jako serwer dla ok. 10 u
 
 Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
 
-## Stan: Etap 3 (dokumenty, kolejka zadań, wsadowo)
+## Stan: Etap 3b (przypis o wyłączeniu jawności, archiwa ZIP/ZIPX)
+
+- **Przypis przy eksporcie** (pojedynczym i wsadowym, domyślnie wyłączony): osoba dokonująca wyłączenia + podstawa prawna (art. 5 ust. 2 UDIP – prywatność / tajemnica przedsiębiorcy, art. 5 ust. 1 – tajemnica ustawowa), zgodnie z art. 8 ust. 5. Opcjonalny przypis własny wpisany ręcznie (np. art. 24i ust. 1 ustawy o samorządzie gminnym), z możliwością zapisania pod nazwą. Ustawienia przypisu zapamiętywane dla użytkownika.
+- Miejsce przypisu: DOCX – akapity na końcu, XLSX – arkusz „Wyłączenie jawności”, TXT – koniec pliku, CSV – osobny plik `<nazwa>_wylaczenie_jawnosci.txt`. Kontrola wycieków liczy przypis osobno.
+- **Archiwa .zipx/.zip** (np. z Legislatora): każdy obsługiwany plik w środku anonimizowany, nazwy plików też; pliki nieobsługiwane pomijane i wymienione w uwagach. Metody kompresji: bez kompresji, Deflate, BZIP2, LZMA. **Niezweryfikowane na prawdziwym pliku z Legislatora.**
+- API: `/api/preferences/note`, `/api/notes/preview`, `/api/footnotes`; pole `note` w eksporcie i `/api/batch`.
+
+## Etap 3 (dokumenty, kolejka zadań, wsadowo)
 
 - Ekran **Dokumenty**: DOCX, XLSX, TXT, CSV. Wczytanie (przeciągnij, wybierz albo w oknie aplikacji z dysku), wykrycie danych, przegląd fragmentów z ręcznymi poprawkami, eksport w tym samym formacie.
 - Model **oryginał / plik roboczy / eksport**: oryginał tylko do odczytu (SHA-256 przy wczytaniu i po eksporcie), praca na kopii w `<data_dir>\robocze\<id>\` ze stanem przeglądu `stan.json`, retencja 24 h, eksport jako nowy plik `<nazwa>_zanonimizowany.<ext>` (bez nadpisywania, odmowa zapisu pod ścieżką oryginału), usunięte metadane, kontrola czy w eksporcie nie zostały wykryte wartości.

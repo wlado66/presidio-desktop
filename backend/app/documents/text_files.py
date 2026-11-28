@@ -56,6 +56,19 @@ class TxtHandler(DocumentHandler):
         with target.open("w", encoding=enc, newline="") as f:
             f.write("".join(parts))
 
+    def append_note(self, path: Path, lines: list[str]) -> bool:
+        text, enc = read_text(path)
+        nl = "\r\n" if "\r\n" in text else "\n"
+        body = text.rstrip("\r\n")
+        note = nl.join(lines)
+        try:
+            note.encode(enc)
+        except UnicodeEncodeError:
+            enc = "utf-8"
+        with path.open("w", encoding=enc, newline="") as f:
+            f.write(f"{body}{nl}{nl}{note}{nl}")
+        return True
+
 
 class CsvHandler(DocumentHandler):
     """Każda niepusta komórka to segment; separator wykrywany automatycznie."""

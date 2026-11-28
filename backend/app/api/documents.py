@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_engines, get_owner, get_session
 from app.core.config import Mode, Settings
 from app.documents.base import UnsupportedFormatError
+from app.documents.footnote import NoteError, NoteOptions, render_note
 from app.documents.registry import SUPPORTED_EXTENSIONS
 from app.jobs.queue import JobOut, JobQueue
 from app.profiles import service as profiles
@@ -80,6 +81,7 @@ class DetectionsUpdate(BaseModel):
 class ExportRequest(BaseModel):
     encryption_key: str | None = None
     target_dir: str | None = None
+    note: NoteOptions | None = None
 
 
 class ExportResponse(BaseModel):
@@ -93,6 +95,14 @@ class BatchRequest(BaseModel):
     source_dir: str | None = None
     target_dir: str | None = None
     encryption_key: str | None = None
+    note: NoteOptions | None = None
+
+
+def _note(opts: NoteOptions | None) -> list[str]:
+    try:
+        return render_note(opts)
+    except NoteError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
 
 
 class DocumentsInfo(BaseModel):
@@ -210,6 +220,7 @@ def export_document(
     ws = _ws(request)
     if req.target_dir:
         _station_only(request)
+    note = _note(req.note)
     try:
         item = ws.get(item_id, owner)
         if item.profile_id is None:
@@ -222,6 +233,7 @@ def export_document(
             profile,
             req.encryption_key,
             Path(req.target_dir) if req.target_dir else None,
+            note,
         )
     except (WorkspaceError, UnsupportedFormatError) as exc:
         raise _err(exc) from exc
@@ -253,6 +265,7 @@ def start_batch(
 ) -> JobOut:
     ws = _ws(request)
     profile = _profile(session, req.profile_id)
+    note = _note(req.note)
     if req.source_dir or req.target_dir:
         _station_only(request)
     try:
@@ -281,6 +294,7 @@ def start_batch(
             source_paths=source_paths,
             target_dir=target_dir,
             encryption_key=req.encryption_key,
+            note=note,
         )
 
     return _jobs(request).submit(owner, "batch", job)
