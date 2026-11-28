@@ -74,6 +74,22 @@ Dotyczy wszystkich etapów z plikami (dokumenty, PDF, obrazy, tabele, wsadowo).
 - **Wsadowo:** te same zasady, wyniki do osobnego folderu wyjściowego, który nie może być folderem źródłowym ani jego podfolderem.
 - W UI pokazuj trzy pozycje wprost: „Oryginał (bez zmian)”, „Plik roboczy”, „Eksport”.
 
+## Wymagania z 28.11.2026 (cz. 2): pliki ZIPX z Legislatora, przypis UDIP
+### Pliki .zipx z Legislatora (etap 3b)
+- Aplikacja przyjmuje archiwa `.zipx` eksportowane z Legislatora (pojedynczo i wsadowo). Rozpakowanie lokalne, bez zapisu poza katalogiem roboczym; ochrona przed zip-slip (ścieżki absolutne, `..`), bombami (limit rozmiaru po rozpakowaniu i liczby plików) i archiwami zagnieżdżonymi.
+- Każdy obsługiwany plik w archiwum jest anonimizowany jak zwykły dokument; pliki nieobsługiwane są wymienione w raporcie (nie kopiujemy ich bez anonimizacji). Eksport: `<nazwa>_zanonimizowany.zipx` z zachowaną strukturą folderów i nazwami plików (nazwy też sprawdzane pod kątem PII).
+- `zipfile` obsługuje deflate/bzip2/LZMA; Deflate64, PPMd i zstd wymagają dodatkowych bibliotek. **Przed implementacją ustal na przykładowym pliku od właściciela, jakie metody kompresji i jaka zawartość (DOCX, PDF, XML aktu?) są w tych archiwach.** Każda nowa zależność: sprawdź licencję (bez copyleft bez pytania).
+
+### Przypis o wyłączeniu jawności (art. 8 ust. 5 UDIP), etap 3b
+Ustawa z dnia 6 września 2001 r. o dostępie do informacji publicznej (Dz. U. z 2022 r. poz. 902 t.j.).
+- Art. 8 ust. 5: „W przypadku wyłączenia jawności informacji publicznej (…) podaje się zakres wyłączenia, podstawę prawną wyłączenia jawności oraz wskazuje się organ lub osobę, które dokonały wyłączenia, a w przypadku, o którym mowa w art. 5 ust. 2, podmiot, w interesie którego dokonano wyłączenia jawności.”
+- Podstawa (art. 5): ust. 2 – prywatność osoby fizycznej lub tajemnica przedsiębiorcy (domyślna); ust. 1 – informacje niejawne i inne tajemnice ustawowo chronione (do wyboru).
+- Opcja przy eksporcie (pojedynczym i wsadowym, domyślnie wyłączona, zapamiętywana w profilu): „Dodaj przypis o wyłączeniu jawności”. Pola: podstawa (art. 5 ust. 2 prywatność / art. 5 ust. 2 tajemnica przedsiębiorcy / art. 5 ust. 1 + nazwa tajemnicy), organ lub osoba (domyślnie z ustawień; w trybie serwer z AD: imię, nazwisko, stanowisko), podmiot w interesie którego (domyślnie „osoby fizyczne, których dane dotyczą”). Zakres wypełniany automatycznie z typów wykrytych danych (polskie nazwy, np. „imiona i nazwiska, numery PESEL, adresy e-mail”), bez wartości.
+- Domyślny szablon (edytowalny przez admina w Ustawieniach, z polami `{zakres}`, `{podstawa}`, `{dokonal}`, `{podmiot}`, `{data}`):
+  „Wyłączono jawność informacji w zakresie: {zakres}. Podstawa prawna: art. 5 ust. 2 ustawy z dnia 6 września 2001 r. o dostępie do informacji publicznej (Dz. U. z 2022 r. poz. 902) – ze względu na prywatność osoby fizycznej. Wyłączenia dokonał(a): {dokonal}. Podmiot, w interesie którego dokonano wyłączenia: {podmiot}. Data: {data}.”
+- Umieszczenie: DOCX – akapit na końcu dokumentu (styl przypisu, mniejsza czcionka); XLSX – osobny arkusz „Wyłączenie jawności”; PDF – tekst na ostatniej stronie lub dodatkowa strona (etap 4); TXT/CSV – na końcu pliku (CSV: osobny plik `<nazwa>_wylaczenie_jawnosci.txt`, żeby nie psuć struktury); obrazy – plik tekstowy obok.
+- Przypis nie zawiera żadnej zanonimizowanej wartości (test). Kontrola wycieków po eksporcie obejmuje też przypis.
+
 ## Ekrany
 1. Pulpit – szybkie akcje, przeciągnij plik, ostatnie zadania, stan silnika.
 2. Tekst – edytor + podgląd z kolorowym podświetleniem encji, szczegóły (wynik, wyjaśnienie), ręczne dodanie/usunięcie wykrycia, anonimizacja, kopiuj.
@@ -92,6 +108,7 @@ Dotyczy wszystkich etapów z plikami (dokumenty, PDF, obrazy, tabele, wsadowo).
 1. Szkielet: backend FastAPI + /health, frontend z nawigacją Fluent, launcher pywebview, CI.
 2. Ekran Tekst + profile + polskie rozpoznawacze.
 3. Dokumenty DOCX + XLSX (+ TXT/CSV) + kolejka zadań + wsadowo, z modelem oryginał / plik roboczy / eksport.
+   3b. Archiwa .zipx z Legislatora + przypis o wyłączeniu jawności (art. 8 ust. 5 i art. 5 UDIP). PDF otrzymuje przypis w etapie 4.
 4. PDF tekstowe i skany, obrazy (OCR). DICOM później, jeśli będzie potrzebny.
 5. Dane tabelaryczne (structured), deanonimizacja.
 6. Tryb serwerowy: usługa, HTTPS, logowanie AD (LDAPS + grupy → role), audyt.
