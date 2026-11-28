@@ -23,6 +23,7 @@ from app.api.documents import (
     _station_only,
     _ws,
 )
+from app.audit import service as audit
 from app.documents.footnote import NoteOptions
 from app.jobs.queue import JobOut
 from app.tables import service
@@ -107,6 +108,8 @@ def analyze_tables(
     except WorkspaceError as exc:
         raise _http(exc) from exc
 
+    sm = request.app.state.db.sessionmaker
+
     def job(ctx):  # type: ignore[no-untyped-def]
         item = ws.get(item_id, owner)
         tables = service.read_tables(ws.copy_path(item))
@@ -121,6 +124,8 @@ def analyze_tables(
             fresh = ws.get(item_id, owner)
             fresh.tables = state
             ws.save(fresh)
+        counts = audit.count_types(c.entity for t in infos for c in t.columns if c.entity)
+        audit.record(sm, owner, "analyze_table", fresh.filename, counts)
         # Wynik zadania trafia do bazy: tylko liczby, bez wartości.
         return {"tables": len(infos), "columns": len(state.rules)}
 
@@ -174,7 +179,7 @@ def export_tables(
         _station_only(request)
     note = _note(req.note)
     try:
-        _table_item(ws, item_id, owner)
+        item = _table_item(ws, item_id, owner)
         _, info, _ = ws.export_with(
             item_id,
             owner,
@@ -184,6 +189,13 @@ def export_tables(
         )
     except (WorkspaceError, TableError) as exc:
         raise _http(exc) from exc
+    counts: dict[str, int] = {}
+    for rule in req.rules:  # liczba anonimizowanych komórek wg typu
+        if rule.operator.type != "keep" and item.tables:
+            table = next((t for t in item.tables.tables if t.index == rule.table), None)
+            filled = table.columns[rule.column].filled if table else 0
+            counts[rule.entity] = counts.get(rule.entity, 0) + filled
+    audit.record(request.app.state.db.sessionmaker, owner, "export_table", item.filename, counts)
     return ExportResponse(
         export=info, download_url=f"/api/documents/{item_id}/exports/{info.filename}"
     )

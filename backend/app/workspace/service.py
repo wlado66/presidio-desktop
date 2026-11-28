@@ -12,6 +12,7 @@ import json
 import os
 import re
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -30,6 +31,7 @@ from app.workspace import files
 from app.workspace.models import ExportInfo, SegmentState, WorkItem, WorkItemSummary, now
 
 STATE_FILE = "stan.json"
+REPLACE_RETRIES = 20
 COPY_STEM = "kopia"
 EXPORT_DIR = "eksport"
 
@@ -109,6 +111,18 @@ def propagate_detections(segments: list[SegmentState]) -> int:
     return added
 
 
+def _read_retry(path: Path) -> str:
+    """Odczyt stan.json; na Windows chwilowo zablokowany podczas zamiany pliku przez zapis."""
+    for attempt in range(REPLACE_RETRIES):
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError:
+            if attempt == REPLACE_RETRIES - 1:
+                raise
+            time.sleep(0.02 * (attempt + 1))
+    raise AssertionError("nieosiągalne")
+
+
 class WorkspaceError(Exception):
     def __init__(self, message: str, status: int = 400) -> None:
         super().__init__(message)
@@ -144,7 +158,16 @@ class Workspace:
         path = self._dir(item.id) / STATE_FILE
         tmp = path.with_suffix(".tmp")
         tmp.write_text(item.model_dump_json(), encoding="utf-8")
-        os.replace(tmp, path)
+        # Windows: zamiana pliku otwartego właśnie do odczytu (np. równoległe GET) zwraca
+        # „Access is denied”; czytelnik trzyma plik milisekundy, więc ponawiamy.
+        for attempt in range(REPLACE_RETRIES):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                if attempt == REPLACE_RETRIES - 1:
+                    raise
+                time.sleep(0.02 * (attempt + 1))
 
     def get(self, item_id: str, owner: str) -> WorkItem:
         path = self._dir(item_id) / STATE_FILE
@@ -153,7 +176,7 @@ class Workspace:
                 "Nie znaleziono pliku roboczego (mógł zostać usunięty po czasie przechowywania).",
                 404,
             )
-        item = WorkItem.model_validate(json.loads(path.read_text(encoding="utf-8")))
+        item = WorkItem.model_validate(json.loads(_read_retry(path)))
         if item.owner != owner:
             raise WorkspaceError("Nie znaleziono pliku roboczego.", 404)
         return item

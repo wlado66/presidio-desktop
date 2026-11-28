@@ -39,12 +39,39 @@ class Settings(BaseSettings):
     tesseract_cmd: str | None = None
     ocr_languages: str = "pol+eng"
     ocr_dpi: int = 300
+    # --- Tryb serwerowy -------------------------------------------------------------
+    # HTTPS: certyfikat i klucz (PEM). Bez nich tryb serwerowy nie wystartuje,
+    # chyba że allow_http=true (tylko do testów w sieci izolowanej).
+    ssl_certfile: Path | None = None
+    ssl_keyfile: Path | None = None
+    allow_http: bool = False
+    # Active Directory przez LDAPS (bind na konto użytkownika).
+    ldap_url: str | None = None  # np. ldaps://dc01.urzad.local
+    ldap_domain: str | None = None  # sufiks UPN, np. urzad.local
+    ldap_base_dn: str | None = None  # np. DC=urzad,DC=local
+    ldap_ca_file: Path | None = None  # certyfikat CA kontrolera domeny (PEM)
+    ldap_timeout: int = 5
+    # Grupy AD → role (nazwy CN, porównanie bez wielkości liter, grupy zagnieżdżone też).
+    group_users: str = "Presidio-Users"
+    group_admins: str = "Presidio-Admins"
+    group_deanonymize: str = "Presidio-Deanonymize"
+    # Awaryjne konto lokalne administratora (hasło jako skrót argon2), domyślnie wyłączone.
+    local_admin_user: str = "admin-awaryjny"
+    local_admin_hash: str | None = None
+    # Sesja: ważność od ostatniej aktywności, limit nieudanych logowań.
+    session_hours: int = 8
+    max_failed_logins: int = 5
+    failed_login_window_minutes: int = 15
     # Katalog ze zbudowanym frontendem (frontend/dist).
     frontend_dist: Path = Path(__file__).resolve().parents[3] / "frontend" / "dist"
 
     @property
     def workspace_dir(self) -> Path:
         return self.data_dir / "robocze"
+
+    @property
+    def tls_enabled(self) -> bool:
+        return self.ssl_certfile is not None and self.ssl_keyfile is not None
 
     @property
     def database_url(self) -> str:

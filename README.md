@@ -6,7 +6,19 @@ Działa w pełni offline, na pojedynczym stanowisku lub jako serwer dla ok. 10 u
 
 Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
 
-## Stan: Etap 5 (dane tabelaryczne, deanonimizacja)
+## Stan: Etap 6 (tryb serwerowy)
+
+- **Logowanie przez Active Directory** (LDAPS albo LDAP + StartTLS, bind na konto użytkownika, bez konta technicznego). Role z grup AD, także zagnieżdżonych: `Presidio-Users` (anonimizacja), `Presidio-Admins` (profile, przypisy, dziennik), `Presidio-Deanonymize` (deanonimizacja). Nazwy grup konfigurowalne. Imię i nazwisko z AD jest domyślną osobą w przypisie UDIP.
+- **Sesje**: losowy token w ciasteczku `HttpOnly; Secure; SameSite=Strict`, w bazie tylko skrót SHA-256, ważność 8 h od ostatniej aktywności. Token CSRF w nagłówku `X-CSRF-Token` dla każdej zmiany. Po 5 nieudanych logowaniach w 15 minut kolejne są odrzucane.
+- **Awaryjne konto administratora** (domyślnie wyłączone): hasło jako skrót argon2 w `ANONIMIZATOR_LOCAL_ADMIN_HASH`, skrót generuje `anonimizator-server hash-password`.
+- **Izolacja**: każdy użytkownik widzi tylko swoje pliki robocze, zadania i wyniki wsadowe. Ścieżki na dysku serwera (otwieranie z folderu, zapis do folderu) są tylko w trybie stanowiskowym.
+- **HTTPS** wymagany (uvicorn z certyfikatem PEM, nagłówek HSTS), nagłówki bezpieczeństwa (CSP, X-Frame-Options, nosniff) w obu trybach. Bez certyfikatu i konfiguracji logowania serwer nie wystartuje. Tryb stanowiskowy odmawia startu poza 127.0.0.1.
+- **Dziennik audytu** i ekran „Dziennik i statystyki” (administrator): użytkownik, czas, nazwa pliku, operacja, liczby wykryć wg typu, bez wartości. Statystyki z 30 dni.
+- **Usługa Windows**: `installer/winsw/Anonimizator.xml` (WinSW), start `python -m app.server`.
+- **Test obciążeniowy**: `backend/tests/load/locustfile.py` (10 użytkowników, tekst 5 000 znaków), uruchamiany ręcznie przeciw serwerowi.
+- Do zrobienia później: procesy robocze (`ProcessPoolExecutor`) zamiast wątków, logowanie zintegrowane Windows (Kerberos).
+
+## Etap 5 (dane tabelaryczne, deanonimizacja)
 
 - Ekran **Dane tabelaryczne** (CSV, XLSX, wszystkie arkusze): wykrywanie kolumn z danymi osobowymi przez `presidio-structured` (`PandasAnalysisBuilder` z parametrami profilu, próbka 300 wierszy). Do tego podpowiedzi z nagłówków („PESEL”, „Nazwisko”, „Telefon”…). Kolumny z nagłówkiem danych jawnych („Znak sprawy”, „Data wpływu”, „Kwota”) nie są proponowane.
 - Mapowanie kolumna → typ danych → operator (zamiana, maskowanie, skrót, szyfrowanie, usunięcie), podgląd przed/po na pierwszych 20 wierszach. Anonimizacja (`StructuredEngine`) obejmuje całą zawartość wybranych kolumn; nagłówki i pozostałe kolumny bez zmian, XLSX zachowuje formatowanie, CSV separator i kodowanie. Usuwane są komentarze i metadane.
@@ -100,3 +112,12 @@ cd frontend; npm run lint; npm test
 | `ANONIMIZATOR_TESSERACT_CMD` | – (z `PATH`) | ścieżka do `tesseract.exe` (np. `C:\Program Files\Tesseract-OCR\tesseract.exe`) |
 | `ANONIMIZATOR_OCR_LANGUAGES` | `pol+eng` | języki OCR Tesseracta |
 | `ANONIMIZATOR_OCR_DPI` | `300` | rozdzielczość renderowania skanów do OCR |
+| `ANONIMIZATOR_SSL_CERTFILE` / `ANONIMIZATOR_SSL_KEYFILE` | – | certyfikat i klucz HTTPS (PEM), wymagane w trybie serwerowym |
+| `ANONIMIZATOR_ALLOW_HTTP` | `false` | tryb serwerowy bez HTTPS (tylko testy) |
+| `ANONIMIZATOR_LDAP_URL` | – | np. `ldaps://dc01.urzad.local` |
+| `ANONIMIZATOR_LDAP_DOMAIN` | – | sufiks UPN, np. `urzad.local` |
+| `ANONIMIZATOR_LDAP_BASE_DN` | – | np. `DC=urzad,DC=local` |
+| `ANONIMIZATOR_LDAP_CA_FILE` | – | certyfikat CA kontrolera domeny (PEM) |
+| `ANONIMIZATOR_GROUP_USERS` / `_ADMINS` / `_DEANONYMIZE` | `Presidio-Users` / `Presidio-Admins` / `Presidio-Deanonymize` | grupy AD → role |
+| `ANONIMIZATOR_LOCAL_ADMIN_USER` / `_HASH` | `admin-awaryjny` / – | konto awaryjne (skrót argon2) |
+| `ANONIMIZATOR_SESSION_HOURS` | `8` | ważność sesji od ostatniej aktywności |

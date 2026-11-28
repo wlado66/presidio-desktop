@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_engines, get_owner, get_session
+from app.audit import service as audit
 from app.core.config import Mode, Settings
 from app.documents import ocr
 from app.documents.base import UnsupportedFormatError
@@ -193,8 +194,12 @@ def analyze_document(
     except WorkspaceError as exc:
         raise _err(exc) from exc
 
+    sm = request.app.state.db.sessionmaker
+
     def job(ctx):  # type: ignore[no-untyped-def]
         item = ws.analyze(item_id, owner, analyzer, profile, req.profile_id, ctx.progress)
+        counts = audit.count_types(d.entity_type for s in item.segments for d in s.detections)
+        audit.record(sm, owner, "analyze_document", item.filename, counts)
         return {"detections": sum(len(s.detections) for s in item.segments)}
 
     return _jobs(request).submit(owner, "analyze_document", job, ref=item_id)
@@ -240,6 +245,8 @@ def export_document(
         )
     except (WorkspaceError, UnsupportedFormatError) as exc:
         raise _err(exc) from exc
+    counts = audit.count_types(d.entity_type for s in item.segments for d in s.detections)
+    audit.record(request.app.state.db.sessionmaker, owner, "export_document", item.filename, counts)
     return ExportResponse(
         export=info, download_url=f"/api/documents/{item_id}/exports/{info.filename}"
     )
@@ -298,15 +305,17 @@ def start_batch(
             target_dir=target_dir,
             encryption_key=req.encryption_key,
             note=note,
+            on_file=lambda name, counts, ok: audit.record(sm, owner, "batch", name, counts, ok),
         )
 
+    sm = request.app.state.db.sessionmaker
     return _jobs(request).submit(owner, "batch", job)
 
 
 @router.get("/batch/{batch}/download")
-def download_batch(batch: str, request: Request) -> FileResponse:
+def download_batch(batch: str, request: Request, owner: OwnerDep) -> FileResponse:
     try:
-        path = batch_service.batch_zip(_ws(request), batch)
+        path = batch_service.batch_zip(_ws(request), batch, owner)
     except WorkspaceError as exc:
         raise _err(exc) from exc
     return FileResponse(path, filename=path.name)
