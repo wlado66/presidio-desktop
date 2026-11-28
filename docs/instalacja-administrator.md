@@ -1,0 +1,179 @@
+# Anonimizator – instalacja i administracja
+
+Dokument dla administratora IT. Instrukcja dla pracowników: [instrukcja-uzytkownika.md](instrukcja-uzytkownika.md).
+
+## 1. Wymagania
+
+- Windows 11 albo Windows Server 2019 lub nowszy, 64-bit.
+- Stanowisko: 8 GB RAM, ok. 3 GB miejsca na dysku. Okno aplikacji korzysta z Microsoft Edge WebView2
+  (jest w Windows 11 domyślnie).
+- Serwer (do ok. 10 jednoczesnych użytkowników): 16 GB RAM, 4 rdzenie, certyfikat TLS serwera,
+  kontroler domeny dostępny po LDAPS (port 636) albo LDAP z StartTLS (389).
+- Aplikacja nie potrzebuje internetu. Wszystkie modele językowe i Tesseract OCR są w instalatorze.
+
+## 2. Budowanie instalatora
+
+Na komputerze budującym (Windows, z internetem) potrzebne są: `uv`, Node.js 22, Inno Setup 6, 7-Zip (rozpakowanie Tesseracta), a do
+podpisu `signtool.exe` z Windows SDK. Z katalogu repozytorium:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File installer\build.ps1
+```
+
+Skrypt pobiera przenośny Python 3.12, koła zależności dla Windows x64, modele spaCy
+(`pl_core_news_lg`, `en_core_web_lg`), WinSW i Tesseract (UB Mannheim) z danymi `pol`, buduje frontend,
+sprawdza import modułów w przenośnym Pythonie i kompiluje instalator. Wynik:
+`installer\build\wynik\Anonimizator-<wersja>-instalator.exe` oraz plik `.sha256` z sumą kontrolną.
+
+Przydatne parametry:
+
+| Parametr | Znaczenie |
+|---|---|
+| `-Models pl_core_news_lg` | Tylko model polski (mniejszy instalator). |
+| `-Compression lzma2/fast` | Szybsza kompresja (np. do testów). |
+| `-SkipTesseract` | Bez OCR (skany i obrazy nie będą odczytywane). |
+| `-TesseractUrl <adres>` | Stały instalator Tesseracta (domyślnie najnowsze wydanie UB Mannheim). |
+| `-SkipFrontend` | Użyj gotowego `frontend\dist`. |
+| `-SignThumbprint <SHA-1>` | Podpis instalatora, deinstalatora i plików certyfikatem do podpisywania kodu (albo zmienna `SIGN_CERT_THUMBPRINT`). Znacznik czasu: `-TimestampUrl`. |
+
+Bez podpisu Windows SmartScreen ostrzega przy uruchomieniu instalatora. Do użytku w urzędzie wystarczy
+certyfikat z firmowego urzędu certyfikacji (zaufany przez GPO). Instalator jest też budowany w CI
+(GitHub Actions, workflow „Instalator”) i tam testowany cichą instalacją.
+
+## 3. Instalacja
+
+Uruchom instalator jako administrator. Kreator pyta o:
+
+1. **Składniki**: aplikacja i model polski (zawsze), model angielski, Tesseract OCR.
+2. **Tryb**:
+   - **Stanowisko** – aplikacja w oknie na tym komputerze, tylko dla zalogowanego użytkownika,
+     bez logowania, dostępna wyłącznie pod 127.0.0.1. Skrót w menu Start i na pulpicie.
+   - **Serwer** – usługa Windows dostępna w sieci przez HTTPS, logowanie kontami AD.
+3. Tylko serwer: **port i certyfikat** (pliki PEM: certyfikat z łańcuchem i klucz prywatny, bez hasła),
+   **Active Directory** (adres, domena, DN bazowy, certyfikat CA kontrolera domeny, nazwy grup) oraz
+   opcjonalne **awaryjne konto administratora** (login i hasło, min. 12 znaków).
+
+### Instalacja bez kreatora (Intune, GPO, skrypt)
+
+```bat
+Anonimizator-<wersja>-instalator.exe /VERYSILENT /SUPPRESSMSGBOXES /MODE=station
+```
+
+```bat
+Anonimizator-<wersja>-instalator.exe /VERYSILENT /SUPPRESSMSGBOXES /MODE=server /PORT=8443 ^
+  /CERT=C:\certy\serwer.crt /KEY=C:\certy\serwer.key ^
+  /LDAPURL=ldaps://dc01.urzad.local /DOMAIN=urzad.local /BASEDN=DC=urzad,DC=local ^
+  /LDAPCA=C:\certy\ca.crt /GROUPUSERS=Presidio-Users /GROUPADMINS=Presidio-Admins ^
+  /GROUPDEANON=Presidio-Deanonymize
+```
+
+Wybór składników: `/COMPONENTS="main,pl,ocr"` (bez modelu angielskiego). Dziennik instalacji:
+`/LOG=C:\Temp\anonimizator-instalacja.log`. W cichej instalacji konto awaryjne nie jest tworzone
+(patrz rozdział 6).
+
+## 4. Pliki i katalogi
+
+| Co | Stanowisko | Serwer |
+|---|---|---|
+| Program | `C:\Program Files\Anonimizator` | to samo |
+| Konfiguracja | `C:\Program Files\Anonimizator\anonimizator.env` | `C:\ProgramData\Anonimizator\anonimizator.env` |
+| Dane (baza, pliki robocze) | `%LOCALAPPDATA%\Anonimizator` każdego użytkownika | `C:\ProgramData\Anonimizator` |
+| Certyfikaty | – | `C:\ProgramData\Anonimizator\tls\` (kopie wskazanych plików) |
+| Logi usługi | – | `C:\ProgramData\Anonimizator\logi\` |
+
+Katalog danych serwera ma uprawnienia tylko dla Administratorów, SYSTEM i konta usługi
+(`NT AUTHORITY\LocalService`). Pliki robocze zawierają dane osobowe i są usuwane automatycznie po 24 h
+od ostatniej zmiany. Baza i logi nie zawierają treści dokumentów ani wykrytych wartości.
+
+### Plik konfiguracji
+
+Plik `anonimizator.env` (format `NAZWA=wartość`, UTF-8) zapisuje instalator. Zmiany wymagają ponownego
+uruchomienia aplikacji albo usługi. Najważniejsze ustawienia:
+
+| Ustawienie | Domyślnie | Opis |
+|---|---|---|
+| `ANONIMIZATOR_MODE` | `station` | `station` albo `server` |
+| `ANONIMIZATOR_HOST`, `ANONIMIZATOR_PORT` | `127.0.0.1`, `8765` | Adres i port nasłuchu (serwer: `0.0.0.0`, port z kreatora) |
+| `ANONIMIZATOR_DATA_DIR` | patrz tabela wyżej | Katalog danych |
+| `ANONIMIZATOR_RETENTION_HOURS` | `24` | Retencja plików roboczych |
+| `ANONIMIZATOR_MAX_UPLOAD_MB` | `100` | Największy przyjmowany plik |
+| `ANONIMIZATOR_LANGUAGES` | `["pl","en"]` | Języki analizy (wg zainstalowanych modeli) |
+| `ANONIMIZATOR_TESSERACT_CMD` | z instalatora | Ścieżka do `tesseract.exe` |
+| `ANONIMIZATOR_SSL_CERTFILE`, `ANONIMIZATOR_SSL_KEYFILE` | – | Certyfikat i klucz (PEM) |
+| `ANONIMIZATOR_LDAP_URL`, `_LDAP_DOMAIN`, `_LDAP_BASE_DN`, `_LDAP_CA_FILE` | – | Active Directory |
+| `ANONIMIZATOR_GROUP_USERS`, `_GROUP_ADMINS`, `_GROUP_DEANONYMIZE` | `Presidio-Users`, `Presidio-Admins`, `Presidio-Deanonymize` | Grupy AD → role |
+| `ANONIMIZATOR_LOCAL_ADMIN_USER`, `_LOCAL_ADMIN_HASH` | wyłączone | Konto awaryjne |
+| `ANONIMIZATOR_SESSION_HOURS` | `8` | Ważność sesji od ostatniej aktywności |
+
+Inne położenie pliku można wskazać zmienną środowiskową `ANONIMIZATOR_CONFIG`. Zmienne środowiskowe
+mają pierwszeństwo przed plikiem.
+
+## 5. Active Directory i role
+
+Aplikacja loguje się do AD kontem użytkownika (`login@domena`), bez konta technicznego, i odczytuje jego
+grupy, także zagnieżdżone. Połączenie jest zawsze szyfrowane: `ldaps://` albo `ldap://` ze StartTLS.
+Certyfikat CA kontrolera domeny (PEM) wskaż w kreatorze, jeśli nie jest w magazynie zaufanych.
+
+Utwórz w AD grupy (nazwy można zmienić w konfiguracji):
+
+| Grupa | Uprawnienia |
+|---|---|
+| `Presidio-Users` | Anonimizacja tekstu, dokumentów, tabel, przetwarzanie wsadowe |
+| `Presidio-Admins` | Jak wyżej oraz profile, przypisy zapisane, dziennik i statystyki |
+| `Presidio-Deanonymize` | Dodatkowo ekran deanonimizacji |
+
+Osoba spoza tych grup nie zaloguje się. Imię i nazwisko z AD (`displayName`) jest domyślną osobą
+w przypisie o wyłączeniu jawności. Po 5 nieudanych logowaniach w ciągu 15 minut kolejne próby dla
+danego loginu są odrzucane.
+
+## 6. Awaryjne konto administratora
+
+Na wypadek niedostępności AD. Domyślnie wyłączone; włącza je kreator (strona „Konto awaryjne”).
+Ręcznie: zapisz hasło (min. 12 znaków) w pliku tymczasowym i wygeneruj skrót:
+
+```bat
+cd "C:\Program Files\Anonimizator"
+python\python.exe -m app.auth.hash_cli C:\Temp\haslo.txt C:\Temp\skrot.txt
+```
+
+Wpisz zawartość `skrot.txt` jako `ANONIMIZATOR_LOCAL_ADMIN_HASH='<skrót>'` (w apostrofach, bo skrót
+zawiera znaki `$`) oraz login jako `ANONIMIZATOR_LOCAL_ADMIN_USER`, usuń oba pliki tymczasowe i uruchom
+ponownie usługę. Hasło nie jest nigdzie zapisywane, tylko skrót argon2.
+
+## 7. Usługa Windows (tryb serwer)
+
+Usługa „Anonimizator (serwer)” (`Anonimizator`) startuje automatycznie z opóźnieniem i jest ponownie
+uruchamiana po awarii. Działa na koncie `LocalService`. Instalator dodaje regułę zapory „Anonimizator”
+(TCP, port z kreatora, profile domenowy i prywatny).
+
+```bat
+sc query Anonimizator
+"C:\Program Files\Anonimizator\service\AnonimizatorService.exe" restart
+```
+
+Po starcie usługa ładuje modele (do minuty). Stan: `https://<serwer>:<port>/api/health`.
+Bez certyfikatu albo konfiguracji logowania usługa nie wystartuje; przyczyna jest w
+`C:\ProgramData\Anonimizator\logi\`.
+
+Wymiana certyfikatu: podmień pliki w `C:\ProgramData\Anonimizator\tls\` (te same nazwy) i uruchom usługę
+ponownie.
+
+## 8. Aktualizacja i odinstalowanie
+
+Aktualizacja: uruchom nowszy instalator; zachowa katalog danych, a usługę zatrzyma i zainstaluje
+ponownie. Konfigurację zapisuje na nowo z wartości podanych w kreatorze, więc przy cichej aktualizacji
+podaj te same parametry.
+
+Odinstalowanie (Ustawienia → Aplikacje) zatrzymuje i usuwa usługę, regułę zapory, plik konfiguracji
+stanowiska i program. Katalog danych `C:\ProgramData\Anonimizator` (serwer) oraz
+`%LOCALAPPDATA%\Anonimizator` (stanowisko) zostają; usuń je ręcznie, jeśli nie są już potrzebne.
+
+## 9. Test obciążeniowy
+
+`backend\tests\load\locustfile.py` symuluje 10 użytkowników analizujących tekst o długości 5 000 znaków.
+Uruchamiany ręcznie na komputerze z Pythonem i `locust`, przeciw działającemu serwerowi (opis w pliku).
+
+## 10. Licencje
+
+Lista składników i licencji: `THIRD_PARTY.md` w katalogu programu. Uwaga: PyMuPDF (AGPL-3.0) i polski
+model spaCy (GPL-3.0) są dopuszczone wyłącznie do użytku wewnętrznego urzędu.

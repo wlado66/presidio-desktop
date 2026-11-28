@@ -279,3 +279,24 @@ def test_directory_lookup_with_mock_ldap() -> None:
     assert "Presidio-Users" in groups
     with pytest.raises(auth.AuthError):
         auth.directory_lookup(conn, "nie.ma", "DC=urzad,DC=test")
+
+
+def test_hash_cli_and_config_file(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from argon2 import PasswordHasher
+
+    from app.auth import hash_cli
+    from app.core import config
+
+    src, out = tmp_path / "p.txt", tmp_path / "h.txt"
+    src.write_text("krotkie\n", encoding="utf-8")
+    assert hash_cli.main([str(src), str(out)]) == 1
+    src.write_text("Dlugie-haslo-123\n", encoding="utf-8")
+    assert hash_cli.main([str(src), str(out)]) == 0
+    assert PasswordHasher().verify(out.read_text(encoding="utf-8"), "Dlugie-haslo-123")
+
+    cfg = tmp_path / "anonimizator.env"
+    cfg.write_text("ANONIMIZATOR_MODE=server\nANONIMIZATOR_PORT=8443\n", encoding="utf-8")
+    monkeypatch.setenv("ANONIMIZATOR_CONFIG", str(cfg))
+    assert config.config_files()[0] == cfg
+    s = Settings(_env_file=config.config_files())  # type: ignore[call-arg]
+    assert s.mode == Mode.SERVER and s.port == 8443

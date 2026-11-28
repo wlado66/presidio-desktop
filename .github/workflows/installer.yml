@@ -1,0 +1,100 @@
+name: Instalator
+
+# Buduje instalator Windows i sprawdza go cichą instalacją. Pobieranie Pythona, modeli i Tesseracta
+# odbywa się tylko tutaj (przy budowaniu); zainstalowana aplikacja działa offline.
+on:
+  pull_request:
+    paths:
+      - "installer/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "desktop/**"
+      - ".github/workflows/installer.yml"
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv python install 3.12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Inno Setup 6
+        run: |
+          if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and
+              -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+      - name: Budowanie (model polski, szybka kompresja)
+        run: ./installer/build.ps1 -Models pl_core_news_lg -Compression lzma2/fast
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Cicha instalacja (stanowisko)
+        run: |
+          $setup = Get-ChildItem installer/build/wynik -Filter *.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/MODE=station", "/LOG=$env:RUNNER_TEMP\instalacja.log" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\instalacja.log" -Tail 40
+          if ($p.ExitCode -ne 0) { throw "Instalator zakończył się kodem $($p.ExitCode)" }
+          $app = "$env:ProgramFiles\Anonimizator"
+          Get-Content "$app\anonimizator.env"
+          foreach ($f in "python\python.exe", "tesseract\tesseract.exe", "frontend\dist\index.html", "docs\instrukcja-uzytkownika.md", "THIRD_PARTY.md") {
+            if (-not (Test-Path (Join-Path $app $f))) { throw "Brak pliku $f" }
+          }
+
+      - name: Tesseract z językiem polskim
+        run: |
+          $langs = & "$env:ProgramFiles\Anonimizator\tesseract\tesseract.exe" --list-langs 2>&1 | Out-String
+          $langs
+          if ($langs -notmatch "(?m)^pol\s*$") { throw "Brak języka pol" }
+
+      - name: Start aplikacji z paczki i analiza tekstu
+        run: |
+          $app = "$env:ProgramFiles\Anonimizator"
+          $env:ANONIMIZATOR_DATA_DIR = "$env:RUNNER_TEMP\dane"
+          $proc = Start-Process "$app\python\python.exe" -ArgumentList "-m", "app.server" -WorkingDirectory $app -PassThru `
+            -RedirectStandardOutput "$env:RUNNER_TEMP\serwer.log" -RedirectStandardError "$env:RUNNER_TEMP\serwer.err"
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 120 -and -not $ready; $i++) {
+              Start-Sleep -Seconds 2
+              try {
+                $h = Invoke-RestMethod http://127.0.0.1:8765/api/engine/status
+                $ready = $h.state -eq "ready"
+                if ($h.state -eq "error") { throw "Błąd silnika: $($h.error)" }
+              } catch [System.Net.Http.HttpRequestException] { }
+            }
+            if (-not $ready) { throw "Silnik nie wystartował" }
+            $body = @{ text = "Wniosek złożył Jan Kowalski, PESEL 44051401359."; profile = @{ name = "ci" } } | ConvertTo-Json
+            $r = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/api/text/analyze -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($body))
+            $r | ConvertTo-Json -Depth 5
+            if (-not ($r.detections | Where-Object { $_.entity_type -eq "PL_PESEL" })) { throw "Nie wykryto PESEL" }
+          } finally {
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            Get-Content "$env:RUNNER_TEMP\serwer.err" -Tail 40 -ErrorAction SilentlyContinue
+          }
+
+      - name: Cicha deinstalacja
+        run: |
+          $p = Start-Process "$env:ProgramFiles\Anonimizator\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Deinstalacja: kod $($p.ExitCode)" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anonimizator-instalator
+          path: |
+            installer/build/wynik/*.exe
+            installer/build/wynik/*.sha256
+          retention-days: 7
+          compression-level: 0

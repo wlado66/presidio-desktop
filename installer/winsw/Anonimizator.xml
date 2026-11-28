@@ -1,48 +1,34 @@
 <!--
-  Usługa Windows dla trybu serwerowego (WinSW 2.x/3.x, licencja MIT).
-  Instalacja (jako administrator, w katalogu aplikacji obok Anonimizator.exe = WinSW):
-    Anonimizator.exe install
-    Anonimizator.exe start
-  Instalator Inno Setup (etap 7) uzupełni ścieżki i wartości automatycznie.
-  Hasła nie wpisuj tutaj: konto awaryjne używa skrótu argon2
-  (python -m app.main hash-password  albo  anonimizator-server hash-password).
+  Usługa Windows dla trybu serwerowego (WinSW 2.12, licencja MIT).
+  Instalator Inno Setup kopiuje ten plik jako service\AnonimizatorService.xml i podstawia
+  @APP@ (katalog instalacji) oraz @CONFIG@ (plik konfiguracji w %ProgramData%).
+  Ręcznie (jako administrator):  AnonimizatorService.exe install  /  start  /  stop  /  uninstall
+  Konfiguracja (porty, certyfikaty, AD, konto awaryjne) jest w pliku @CONFIG@, nie tutaj.
 -->
 <service>
   <id>Anonimizator</id>
   <name>Anonimizator (serwer)</name>
   <description>Anonimizacja danych osobowych (Presidio), tryb serwerowy w sieci LAN.</description>
-  <executable>%BASE%\python\python.exe</executable>
+  <executable>@APP@\python\python.exe</executable>
   <arguments>-m app.server</arguments>
-  <workingdirectory>%BASE%</workingdirectory>
+  <workingdirectory>@APP@</workingdirectory>
   <startmode>Automatic</startmode>
   <delayedAutoStart>true</delayedAutoStart>
   <onfailure action="restart" delay="10 sec"/>
   <onfailure action="restart" delay="60 sec"/>
   <resetfailure>1 hour</resetfailure>
-  <!-- Konto usługi z prawami tylko do katalogu danych (ACL ustawia instalator). -->
+  <stoptimeout>30 sec</stoptimeout>
+  <!-- Wbudowane konto o minimalnych uprawnieniach; instalator nadaje mu dostęp
+       tylko do katalogu danych (pliki robocze, baza, certyfikaty). -->
   <serviceaccount>
-    <username>NT SERVICE\Anonimizator</username>
+    <domain>NT AUTHORITY</domain>
+    <user>LocalService</user>
   </serviceaccount>
+  <logpath>@DATA@\logi</logpath>
   <log mode="roll-by-size">
     <sizeThreshold>10240</sizeThreshold>
     <keepFiles>8</keepFiles>
   </log>
-
-  <env name="PYTHONPATH" value="%BASE%\backend"/>
-  <env name="ANONIMIZATOR_MODE" value="server"/>
-  <env name="ANONIMIZATOR_HOST" value="0.0.0.0"/>
-  <env name="ANONIMIZATOR_PORT" value="8443"/>
-  <env name="ANONIMIZATOR_DATA_DIR" value="%ProgramData%\Anonimizator"/>
-  <env name="ANONIMIZATOR_SSL_CERTFILE" value="%ProgramData%\Anonimizator\tls\serwer.crt"/>
-  <env name="ANONIMIZATOR_SSL_KEYFILE" value="%ProgramData%\Anonimizator\tls\serwer.key"/>
-  <env name="ANONIMIZATOR_LDAP_URL" value="ldaps://dc01.urzad.local"/>
-  <env name="ANONIMIZATOR_LDAP_DOMAIN" value="urzad.local"/>
-  <env name="ANONIMIZATOR_LDAP_BASE_DN" value="DC=urzad,DC=local"/>
-  <env name="ANONIMIZATOR_LDAP_CA_FILE" value="%ProgramData%\Anonimizator\tls\ca-domeny.crt"/>
-  <env name="ANONIMIZATOR_GROUP_USERS" value="Presidio-Users"/>
-  <env name="ANONIMIZATOR_GROUP_ADMINS" value="Presidio-Admins"/>
-  <env name="ANONIMIZATOR_GROUP_DEANONYMIZE" value="Presidio-Deanonymize"/>
-  <env name="ANONIMIZATOR_TESSERACT_CMD" value="%BASE%\tesseract\tesseract.exe"/>
-  <env name="HF_HUB_OFFLINE" value="1"/>
-  <env name="TRANSFORMERS_OFFLINE" value="1"/>
+  <env name="ANONIMIZATOR_CONFIG" value="@CONFIG@"/>
+  <env name="PYTHONUTF8" value="1"/>
 </service>

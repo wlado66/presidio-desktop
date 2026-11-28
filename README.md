@@ -6,7 +6,16 @@ Działa w pełni offline, na pojedynczym stanowisku lub jako serwer dla ok. 10 u
 
 Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
 
-## Stan: Etap 6 (tryb serwerowy)
+## Stan: Etap 7 (instalator Windows, instrukcje)
+
+- **Instalator Inno Setup** (`installer/anonimizator.iss`) budowany skryptem `installer/build.ps1`: przenośny Python 3.12, koła zależności dla Windows x64, modele spaCy, Tesseract OCR (UB Mannheim) z językiem polskim, WinSW. Pobieranie tylko przy budowaniu; zainstalowana aplikacja działa offline.
+- Kreator: składniki (model polski zawsze, angielski i OCR opcjonalnie), **tryb** stanowisko / serwer, port i certyfikat TLS, Active Directory (adres, domena, DN, CA, grupy ról), opcjonalne konto awaryjne administratora (hasło zapisywane tylko jako skrót argon2). Polski i angielski kreator. Cicha instalacja z parametrami (`/MODE=server /PORT=… /LDAPURL=…`).
+- Tryb serwer: usługa Windows (WinSW, konto `LocalService`), katalog danych `%ProgramData%\Anonimizator` z uprawnieniami tylko dla administratorów i usługi, reguła zapory, konfiguracja w `anonimizator.env` (`ANONIMIZATOR_CONFIG`).
+- Opcjonalny podpis kodu (`-SignThumbprint`, signtool z Windows SDK). Suma SHA-256 obok instalatora.
+- CI „Instalator” (Windows): budowanie, cicha instalacja, Tesseract `pol`, start aplikacji z paczki i analiza tekstu, deinstalacja.
+- Instrukcje: [docs/instrukcja-uzytkownika.md](docs/instrukcja-uzytkownika.md), [docs/instalacja-administrator.md](docs/instalacja-administrator.md); ekran **Pomoc** w aplikacji. Licencje składników: [installer/THIRD_PARTY.md](installer/THIRD_PARTY.md).
+
+## Etap 6 (tryb serwerowy)
 
 - **Logowanie przez Active Directory** (LDAPS albo LDAP + StartTLS, bind na konto użytkownika, bez konta technicznego). Role z grup AD, także zagnieżdżonych: `Presidio-Users` (anonimizacja), `Presidio-Admins` (profile, przypisy, dziennik), `Presidio-Deanonymize` (deanonimizacja). Nazwy grup konfigurowalne. Imię i nazwisko z AD jest domyślną osobą w przypisie UDIP.
 - **Sesje**: losowy token w ciasteczku `HttpOnly; Secure; SameSite=Strict`, w bazie tylko skrót SHA-256, ważność 8 h od ostatniej aktywności. Token CSRF w nagłówku `X-CSRF-Token` dla każdej zmiany. Po 5 nieudanych logowaniach w 15 minut kolejne są odrzucane.

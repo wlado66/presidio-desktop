@@ -1,0 +1,139 @@
+# Anonimizator – instrukcja użytkownika
+
+Anonimizator wyszukuje dane osobowe w tekstach i plikach (imiona i nazwiska, PESEL, NIP, REGON, numery
+dokumentów, rachunków, telefonów, adresy e-mail, adresy) i przygotowuje wersję zanonimizowaną, np. do
+publikacji w BIP albo do udostępnienia informacji publicznej.
+
+Aplikacja działa w pełni na komputerze urzędu. Nie łączy się z internetem i nie wysyła nigdzie dokumentów.
+
+> **Ważne.** Automatyczne wykrywanie nie gwarantuje znalezienia wszystkich danych. Zawsze przejrzyj
+> wykrycia przed eksportem i przeczytaj wynik przed publikacją.
+
+## 1. Uruchomienie
+
+- **Stanowisko** (aplikacja na Twoim komputerze): uruchom „Anonimizator” z menu Start albo z pulpitu.
+  Przy pierwszym uruchomieniu silnik ładuje modele językowe, co trwa do około minuty (komunikat
+  „Uruchamianie silnika…”).
+- **Serwer** (aplikacja w sieci urzędu): otwórz w przeglądarce Edge adres podany przez administratora,
+  np. `https://anonimizator.urzad.local:8443/`, i zaloguj się kontem domenowym (tym samym co do Windows).
+  Sesja wygasa po 8 godzinach bezczynności. Po pracy kliknij „Wyloguj”.
+
+Język interfejsu (polski / angielski) zmienisz przełącznikiem w prawym górnym rogu.
+
+## 2. Oryginał, plik roboczy, eksport
+
+Każdy plik ma w aplikacji trzy postacie, pokazane na ekranie wprost:
+
+| Pozycja | Co to jest |
+|---|---|
+| **Oryginał (bez zmian)** | Twój plik. Aplikacja tylko go czyta i nigdy go nie zmienia. Po eksporcie sprawdza sumą kontrolną SHA-256, że oryginał jest nienaruszony. |
+| **Plik roboczy** | Kopia, na której aplikacja pracuje, razem z zapisanym przeglądem (wykrycia, Twoje poprawki). Możesz przerwać pracę i wrócić później. Zawiera dane osobowe, dlatego jest usuwany automatycznie po 24 godzinach od ostatniej zmiany; możesz go też usunąć ręcznie. |
+| **Eksport** | Nowy plik `<nazwa>_zanonimizowany.<rozszerzenie>`. Nigdy nie nadpisuje istniejącego pliku (dostaje dopisek „(2)”, „(3)”…). Ma usunięte metadane (autor, komentarze, historia zmian). |
+
+Po eksporcie aplikacja pokazuje wynik kontroli: czy oryginał jest bez zmian i czy w wyniku nie zostały
+wykryte wartości („wycieki”). Jeśli kontrola znajdzie wyciek, popraw przegląd i wyeksportuj ponownie.
+
+## 3. Profile anonimizacji
+
+Profil to zestaw ustawień: jakie dane wyszukiwać, z jaką pewnością (próg), jak je anonimizować, lista
+wyrazów dozwolonych (nigdy nie anonimizowanych, np. nazwa urzędu) i zabronionych (zawsze
+anonimizowanych). Wbudowane profile:
+
+- **Domyślny** – wszystkie rodzaje danych.
+- **Akty prawne** – do publikacji aktów w BIP: osoby i identyfikatory, bez adresów, dat i nazw instytucji.
+
+Sposoby anonimizacji:
+
+| Sposób | Przykład dla „Jan Kowalski” |
+|---|---|
+| Zamiana na etykietę | `<PERSON>` albo własny tekst, np. `[osoba]` |
+| Usunięcie | (pusto) |
+| Maskowanie | `Jan K*******` |
+| Skrót (hash) | `a3f1…` – ten sam tekst daje zawsze ten sam skrót |
+| Szyfrowanie (odwracalne) | ciąg znaków, który da się odszyfrować kluczem (rozdział 8) |
+| Pozostaw bez zmian | `Jan Kowalski` |
+
+Profile tworzy i zmienia administrator. W trybie stanowiskowym robisz to sam na ekranie „Profile
+anonimizacji”. Profile można eksportować i importować jako pliki YAML.
+
+## 4. Tekst
+
+1. Wklej tekst na ekranie **Tekst** i wybierz profil.
+2. Kliknij „Wykryj dane osobowe”. Wykryte dane są podświetlone kolorami; po kliknięciu widać rodzaj danych i pewność.
+3. Usuń błędne wykrycia. Pominięty fragment zaznacz myszą, wybierz rodzaj danych i kliknij „Dodaj”.
+4. Kliknij „Anonimizuj” i skopiuj wynik.
+
+## 5. Dokumenty
+
+Obsługiwane pliki: DOCX, XLSX, PDF (tekstowe i skany), obrazy PNG/JPG/TIFF/BMP, TXT, CSV, XML,
+archiwa ZIP oraz paczki `.zipx` z Legislatora.
+
+1. Przeciągnij plik na ekran **Dokumenty** albo wybierz go z dysku.
+2. Wybierz profil i kliknij „Wykryj dane osobowe”.
+3. Przejrzyj listę fragmentów: odznacz te, których nie chcesz anonimizować, dodaj pominięte.
+   Pozycje „Powtórzenie w pliku” to inne wystąpienia już wykrytej wartości.
+4. Kliknij „Eksportuj zanonimizowany plik”. Na stanowisku wybierz folder docelowy, na serwerze plik pobierze przeglądarka.
+
+Jak wygląda wynik:
+
+- **DOCX** – tekst zamieniany z zachowaniem formatowania, także w tabelach, nagłówkach, stopkach,
+  przypisach i komentarzach. Śledzone zmiany są przyjmowane, autorzy usuwani.
+- **XLSX** – wszystkie arkusze, komórki tekstowe i liczbowe (np. PESEL zapisany jako liczba), nazwy
+  arkuszy. Formuły nie są zmieniane.
+- **PDF tekstowy** – prawdziwa redakcja: tekst pod czarnym polem jest usuwany z pliku, reszta strony
+  pozostaje zaznaczalna i przeszukiwalna.
+- **PDF skan i obrazy** – rozpoznawanie tekstu (OCR, polski i angielski), zamalowanie danych na obrazie
+  i nowa warstwa tekstu już bez danych osobowych, więc wynik nadal da się przeszukiwać.
+- **Paczka Legislatora** – wynikiem jest `<nazwa>_zanonimizowany.zip` z dokumentami do publikacji
+  (`akt.docx` oraz PDF-y aktu, uzasadnienia i załączników). Pliki techniczne i podpis są pomijane.
+
+## 6. Przypis o wyłączeniu jawności (art. 8 ust. 5 UDIP)
+
+Przy eksporcie możesz zaznaczyć „Dodaj przypis o wyłączeniu jawności”. Przypis zawiera imię i nazwisko
+osoby, która dokonała wyłączenia, oraz podstawę prawną:
+
+- art. 5 ust. 2 UDIP – prywatność osoby fizycznej (domyślna),
+- art. 5 ust. 2 UDIP – tajemnica przedsiębiorcy,
+- art. 5 ust. 1 UDIP – tajemnica ustawowo chroniona (wpisz nazwę tajemnicy).
+
+Możesz też wpisać przypis własny (np. dotyczący oświadczeń majątkowych) i zapisać go pod nazwą do
+ponownego użycia. Aplikacja zapamiętuje Twoje ustawienia przypisu. Imię i nazwisko sprawdź przed każdym
+eksportem.
+
+Miejsce przypisu: DOCX – na końcu dokumentu, XLSX – osobny arkusz „Wyłączenie jawności”, PDF – na
+ostatniej stronie, TXT – na końcu pliku, CSV i obrazy – osobny plik tekstowy obok.
+
+## 7. Przetwarzanie wsadowe i dane tabelaryczne
+
+**Przetwarzanie wsadowe**: wybierz wiele plików albo folder, profil i folder wyjściowy (nie może to być
+folder źródłowy ani jego podfolder). Aplikacja anonimizuje wszystkie pliki bez przeglądu pojedynczych
+wykryć i tworzy raport CSV z liczbą wykryć każdego rodzaju (bez wartości). Wyniki przejrzyj przed
+publikacją; w razie wątpliwości otwórz plik na ekranie **Dokumenty**.
+
+**Dane tabelaryczne** (CSV, XLSX): aplikacja rozpoznaje kolumny z danymi osobowymi po zawartości i po
+nagłówkach („PESEL”, „Nazwisko”, „Telefon”…). Dla każdej kolumny wybierasz rodzaj danych i sposób
+anonimizacji, a podgląd pokazuje pierwsze wiersze przed i po. Kolumny z danymi jawnymi („Znak sprawy”,
+„Kwota”) nie są proponowane, ale możesz je dodać.
+
+## 8. Deanonimizacja
+
+Ekran **Deanonimizacja** jest dostępny tylko dla osób uprawnionych. Działa wyłącznie dla danych
+zanonimizowanych sposobem „Szyfrowanie (odwracalne)”: wklej tekst, podaj klucz użyty przy anonimizacji
+(16, 24 albo 32 znaki) i kliknij „Odszyfruj”. Bez właściwego klucza danych nie da się odzyskać. Klucza
+aplikacja nie zapisuje, więc przechowuj go bezpiecznie poza aplikacją.
+
+## 9. Dziennik i statystyki (administrator)
+
+Każda operacja jest zapisywana w dzienniku: kto, kiedy, nazwa pliku, rodzaj operacji i liczby wykrytych
+danych wg rodzaju. Dziennik nigdy nie zawiera treści dokumentów ani wykrytych wartości.
+
+## 10. Najczęstsze pytania
+
+- **Aplikacja nie znalazła nazwiska.** Dodaj je ręcznie w przeglądzie. Gdy powtarza się w wielu
+  dokumentach, poproś administratora o dopisanie go do listy zabronionej w profilu.
+- **Aplikacja anonimizuje nazwę urzędu albo ulicy.** Odznacz wykrycie albo dopisz wyraz do listy
+  dozwolonej w profilu.
+- **Skan ma słabą jakość.** OCR może pominąć dane. Sprawdź wynik szczególnie uważnie albo zamaluj
+  fragmenty ręcznie.
+- **„Silnik nieuruchomiony”.** Poczekaj na załadowanie modeli. Jeśli komunikat nie znika, zgłoś to
+  administratorowi.
