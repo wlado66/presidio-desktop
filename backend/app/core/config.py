@@ -81,12 +81,23 @@ class Settings(BaseSettings):
     session_hours: int = 8
     max_failed_logins: int = 5
     failed_login_window_minutes: int = 15
+    # --- Aktualizacje (GitHub Releases) ----------------------------------------------
+    # Jedyne połączenie z internetem w czasie działania: zapytanie o najnowszą wersję
+    # (decyzja właściciela 29.11.2026). false = wyłączone przez administratora
+    # (instalator: /UPDATECHECK=0, np. Intune/GPO); użytkownik nie może go wtedy włączyć.
+    update_check: bool = True
+    update_repo: str = "wlado66/presidio-desktop"  # jedyne miejsce z adresem repozytorium
+    update_api_url: str = "https://api.github.com"
     # Katalog ze zbudowanym frontendem (frontend/dist).
     frontend_dist: Path = APP_ROOT / "frontend" / "dist"
 
     @property
     def workspace_dir(self) -> Path:
         return self.data_dir / "robocze"
+
+    @property
+    def updates_dir(self) -> Path:
+        return self.data_dir / "aktualizacje"
 
     @property
     def tls_enabled(self) -> bool:

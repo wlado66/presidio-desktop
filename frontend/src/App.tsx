@@ -18,6 +18,7 @@ import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth';
 import { EngineStatusBadge } from './components/EngineStatusBadge';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
+import { UpdateNotice } from './components/UpdateNotice';
 import { AuditPage } from './pages/AuditPage';
 import { BatchPage } from './pages/BatchPage';
 import { Dashboard } from './pages/Dashboard';
@@ -27,9 +28,11 @@ import { LoginPage } from './pages/LoginPage';
 import { HelpPage } from './pages/HelpPage';
 import { Placeholder } from './pages/Placeholder';
 import { ProfilesPage } from './pages/ProfilesPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { TablesPage } from './pages/TablesPage';
 import { TextPage } from './pages/TextPage';
 import { ROUTES } from './routes';
+import { UpdatesProvider } from './updates';
 
 const IMPLEMENTED = new Set([
   '/',
@@ -41,6 +44,7 @@ const IMPLEMENTED = new Set([
   '/tabele',
   '/deanonimizacja',
   '/audyt',
+  '/ustawienia',
 ]);
 
 const useStyles = makeStyles({
@@ -106,7 +110,7 @@ function Shell() {
   const routes = ROUTES.filter((r) => r.path !== '/audyt' || can('admin'));
 
   return (
-    <>
+    <UpdatesProvider admin={can('admin')}>
       <div className={styles.shell}>
         <header className={styles.header}>
           <ShieldKeyholeRegular fontSize={24} aria-hidden />
@@ -146,6 +150,7 @@ function Shell() {
           </TabList>
         </nav>
         <main className={styles.main}>
+          <UpdateNotice />
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/tekst" element={<TextPage />} />
@@ -155,6 +160,7 @@ function Shell() {
             <Route path="/tabele" element={<TablesPage />} />
             <Route path="/deanonimizacja" element={<DeanonymizePage />} />
             <Route path="/pomoc" element={<HelpPage />} />
+            <Route path="/ustawienia" element={<SettingsPage />} />
             {can('admin') && <Route path="/audyt" element={<AuditPage />} />}
             {ROUTES.filter((r) => !IMPLEMENTED.has(r.path)).map((r) => (
               <Route
@@ -166,6 +172,6 @@ function Shell() {
           </Routes>
         </main>
       </div>
-    </>
+    </UpdatesProvider>
   );
 }

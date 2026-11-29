@@ -6,7 +6,7 @@ Założenia oznaczone **[Z]** potwierdź lub popraw przed startem.
 ## Decyzje potwierdzone przez właściciela (28.11.2026)
 - Interfejs: **polski domyślny**, angielski do wyboru w ustawieniach.
 - Priorytetowe dane: **DOCX, PDF (tekstowe i skany), Excel, obrazy**.
-- **Pełny offline**: żadnych połączeń sieciowych w czasie działania (poza LAN w trybie serwer).
+- **Pełny offline**: żadnych połączeń sieciowych w czasie działania (poza LAN w trybie serwer). **Jedyny wyjątek** (decyzja właściciela 29.11.2026): sprawdzanie aktualizacji w GitHub Releases (`backend/app/updates/`): tylko `GET /repos/<repo>/releases/latest` bez tokenu i danych użytkownika, pobranie instalatora i `.sha256` na żądanie administratora; brak sieci = ciche pominięcie; wyłączane w Ustawieniach i na stałe przez `ANONIMIZATOR_UPDATE_CHECK=false` (instalator `/UPDATECHECK=0`). Adres repozytorium tylko w `Settings.update_repo`. Testy blokują całą sieć poza localhost (`block_network` w `backend/tests/conftest.py`).
 - Logowanie w trybie serwer: **Active Directory**.
 - **Projekt publiczny na licencji AGPL-3.0** (decyzja właściciela 29.11.2026, repozytorium https://github.com/wlado66/presidio-desktop). Wcześniej był przeznaczony tylko do użytku wewnętrznego. Licencja jest zgodna z PyMuPDF (AGPL-3.0) i polskim modelem spaCy (GPL-3.0); składniki i licencje w `THIRD_PARTY.md`.
 - **Repozytorium jest publiczne**: żadnych prawdziwych danych osobowych ani danych identyfikujących konkretny urząd w kodzie, testach, dokumentacji, komunikatach commitów i opisach PR (tylko dane fikcyjne lub powszechne przykłady, np. Jan Kowalski, `example.com`, `urzad.local`). Próbki od użytkowników nigdy nie trafiają do repozytorium. Commity z adresem noreply GitHuba.

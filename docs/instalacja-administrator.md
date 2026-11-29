@@ -10,6 +10,8 @@ Dokument dla administratora IT. Instrukcja dla pracowników: [instrukcja-uzytkow
 - Serwer (do ok. 10 jednoczesnych użytkowników): 16 GB RAM, 4 rdzenie, certyfikat TLS serwera,
   kontroler domeny dostępny po LDAPS (port 636) albo LDAP z StartTLS (389).
 - Aplikacja nie potrzebuje internetu. Wszystkie modele językowe i Tesseract OCR są w instalatorze.
+  Jedyne połączenie z internetem to opcjonalne sprawdzanie aktualizacji (rozdział 8), które można
+  wyłączyć parametrem instalacji `/UPDATECHECK=0`.
 
 ## 2. Budowanie instalatora
 
@@ -38,7 +40,44 @@ Przydatne parametry:
 
 Bez podpisu Windows SmartScreen ostrzega przy uruchomieniu instalatora. Do użytku w urzędzie wystarczy
 certyfikat z firmowego urzędu certyfikacji (zaufany przez GPO). Instalator jest też budowany w CI
-(GitHub Actions, workflow „Instalator”) i tam testowany cichą instalacją.
+(GitHub Actions, workflow „Instalator”) i tam testowany cichą instalacją i aktualizacją.
+
+### Wydanie nowej wersji
+
+Wydania są publikowane w GitHub Releases repozytorium `wlado66/presidio-desktop`; z nich korzysta
+automatyczna aktualizacja w aplikacji. Wersje według semver (`MAJOR.MINOR.PATCH`).
+
+1. Na gałęzi z PR podnieś numer wersji w **dwóch** miejscach, na tę samą wartość (test
+   `test_app_version_matches_pyproject` pilnuje zgodności):
+   - `pyproject.toml`: `version = "1.2.0"`,
+   - `backend/app/__init__.py`: `__version__ = "1.2.0"`.
+2. Scal PR do `main` i poczekaj, aż CI przejdzie.
+3. Utwórz i wypchnij tag z prefiksem `v`:
+
+   ```bash
+   git checkout main && git pull
+   git tag -a v1.2.0 -m "Anonimizator 1.2.0"
+   git push origin v1.2.0
+   ```
+
+4. Workflow „Wydanie” (`.github/workflows/release.yml`) sprawdza, że tag, `pyproject.toml` i
+   `__version__` mają tę samą wersję, buduje pełny instalator (modele PL i EN, Tesseract), liczy
+   SHA-256, sprawdza cichą instalację i publikuje wydanie z dwoma plikami:
+   `Anonimizator-1.2.0-instalator.exe` i `Anonimizator-1.2.0-instalator.exe.sha256`. Lista zmian
+   jest tworzona automatycznie z tytułów PR; można ją potem poprawić na stronie wydania (aplikacja
+   pokazuje ją w komunikacie o aktualizacji).
+5. Sprawdź wydanie na stronie Releases. Wydania oznaczone jako „pre-release” i szkice nie są
+   proponowane do aktualizacji.
+
+Nazw plików nie zmieniaj ręcznie: aplikacja szuka instalatora `Anonimizator-<wersja>-instalator.exe`
+z wersją równą tagowi i pliku `<nazwa instalatora>.sha256` obok niego. Wydanie bez pliku `.sha256`
+nie zostanie zainstalowane.
+
+Podpis kodu: w workflow jest przygotowany, wyłączony krok „Certyfikat do podpisu kodu”. Aby go włączyć,
+dodaj sekrety repozytorium `SIGN_PFX_BASE64` (certyfikat `.pfx` w base64) i `SIGN_PFX_PASSWORD`,
+zmień w tym kroku `if: false` na `if: true` i zapewnij `signtool.exe` (Windows SDK) na maszynie CI.
+Wtedy `build.ps1` podpisze instalator i deinstalator, a ostrzeżenie SmartScreen zniknie po zbudowaniu
+reputacji certyfikatu.
 
 ## 3. Instalacja
 
@@ -108,6 +147,8 @@ uruchomienia aplikacji albo usługi. Najważniejsze ustawienia:
 | `ANONIMIZATOR_GROUP_USERS`, `_GROUP_ADMINS`, `_GROUP_DEANONYMIZE` | `Presidio-Users`, `Presidio-Admins`, `Presidio-Deanonymize` | Grupy AD → role |
 | `ANONIMIZATOR_LOCAL_ADMIN_USER`, `_LOCAL_ADMIN_HASH` | wyłączone | Konto awaryjne |
 | `ANONIMIZATOR_SESSION_HOURS` | `8` | Ważność sesji od ostatniej aktywności |
+| `ANONIMIZATOR_UPDATE_CHECK` | `true` | Sprawdzanie aktualizacji (GitHub Releases); `false` = wyłączone na stałe (rozdział 8) |
+| `ANONIMIZATOR_UPDATE_REPO` | `wlado66/presidio-desktop` | Repozytorium z wydaniami |
 
 Inne położenie pliku można wskazać zmienną środowiskową `ANONIMIZATOR_CONFIG`. Zmienne środowiskowe
 mają pierwszeństwo przed plikiem.
@@ -164,9 +205,52 @@ ponownie.
 
 ## 8. Aktualizacja i odinstalowanie
 
-Aktualizacja: uruchom nowszy instalator; zachowa katalog danych, a usługę zatrzyma i zainstaluje
-ponownie. Konfigurację zapisuje na nowo z wartości podanych w kreatorze, więc przy cichej aktualizacji
-podaj te same parametry.
+### Automatyczne sprawdzanie aktualizacji
+
+Przy starcie aplikacja (w tle) pyta GitHub o najnowsze wydanie repozytorium
+`wlado66/presidio-desktop` (`GET https://api.github.com/repos/wlado66/presidio-desktop/releases/latest`,
+bez tokenu). To jedyne połączenie z internetem w czasie działania. Nie są wysyłane żadne dokumenty,
+wykryte dane, nazwy plików ani dane użytkownika; GitHub widzi tylko adres IP i stały nagłówek
+`User-Agent: presidio-desktop-updater`. Bez internetu albo przy błędzie GitHuba sprawdzenie jest po
+cichu pomijane, a aplikacja działa normalnie.
+
+Komunikat „Dostępna aktualizacja X.Y.Z” (z listą zmian) widzi tylko administrator: na stanowisku
+użytkownik lokalny, w trybie serwer członkowie grupy `Presidio-Admins`. „Pobierz i zainstaluj” pobiera
+instalator i plik `.sha256` z wydania i porównuje sumę SHA-256. Jeśli suma się nie zgadza albo pliku
+`.sha256` brakuje, pobrany plik jest usuwany, a aktualizacja przerwana. Pobrane pliki trafiają do
+`<katalog danych>\aktualizacje\`.
+
+- **Stanowisko**: po pobraniu aplikacja pokazuje, co kliknąć w oknie SmartScreen (instalator nie ma
+  jeszcze podpisu cyfrowego: „Więcej informacji”, potem „Uruchom mimo to”), zamyka się i uruchamia
+  instalator. Windows poprosi o uprawnienia administratora.
+- **Serwer**: instalator jest zapisywany na serwerze (`C:\ProgramData\Anonimizator\aktualizacje\`),
+  a aplikacja pokazuje jego ścieżkę. Uruchom go na serwerze jako administrator.
+
+Wyłączenie: w aplikacji Ustawienia → Aktualizacje → „Sprawdzaj aktualizacje” (ustawienie całej
+instalacji). Administrator może wyłączyć sprawdzanie na stałe w konfiguracji:
+`ANONIMIZATOR_UPDATE_CHECK=false`, w instalacji cichej parametrem `/UPDATECHECK=0` (Intune, GPO;
+`/UPDATECHECK=1` włącza z powrotem). Przełącznik w aplikacji jest wtedy nieaktywny.
+
+```bat
+Anonimizator-<wersja>-instalator.exe /VERYSILENT /SUPPRESSMSGBOXES /MODE=station /UPDATECHECK=0
+```
+
+### Aktualizacja instalatorem
+
+Uruchom nowszy instalator na istniejącej instalacji (z aplikacji, ręcznie albo cicho). Instalator
+rozpoznaje aktualizację po istniejącym pliku konfiguracji i:
+
+- **nie zmienia** `anonimizator.env` (poza listą języków i ścieżką Tesseracta, które wynikają z wybranych
+  składników, oraz ewentualnym `/UPDATECHECK`); strony trybu, sieci, Active Directory i konta
+  awaryjnego są pomijane, ręczne zmiany w pliku zostają;
+- **nie dotyka** danych: `%LOCALAPPDATA%\Anonimizator` (stanowisko) i `C:\ProgramData\Anonimizator`
+  (serwer) z bazą (profile, przypisy własne, ustawienia, dziennik audytu), plikami roboczymi i
+  certyfikatami. Aplikacja nie przechowuje kluczy deanonimizacji (użytkownik podaje je przy eksporcie
+  i deanonimizacji), więc aktualizacja ich nie dotyczy;
+- w trybie serwer zatrzymuje usługę przed podmianą plików i uruchamia ją ponownie.
+
+Ponowną konfigurację od zera (np. zmiana trybu albo AD) wymusza parametr `/RECONFIGURE=1`.
+CI sprawdza przy każdej zmianie instalatora, że aktualizacja zachowuje dane i ręczne zmiany konfiguracji.
 
 Odinstalowanie (Ustawienia → Aplikacje) zatrzymuje i usuwa usługę, regułę zapory, plik konfiguracji
 stanowiska i program. Katalog danych `C:\ProgramData\Anonimizator` (serwer) oraz

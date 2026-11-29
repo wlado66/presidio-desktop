@@ -2,12 +2,20 @@
 
 Przyjazna aplikacja dla Windows 11 do wykrywania i anonimizacji danych osobowych,
 zbudowana na bibliotekach [Presidio](https://github.com/data-privacy-stack/presidio).
-Działa w pełni offline, na pojedynczym stanowisku lub jako serwer dla ok. 10 użytkowników.
+Działa w pełni offline, na pojedynczym stanowisku lub jako serwer dla ok. 10 użytkowników
+(jedyne opcjonalne połączenie: sprawdzanie aktualizacji w GitHub Releases).
 
 Projekt open source na licencji [GNU AGPL-3.0](LICENSE); licencje składników: [THIRD_PARTY.md](THIRD_PARTY.md).
 Przeznaczony m.in. dla urzędów i instytucji publikujących dokumenty (BIP, udostępnianie informacji publicznej).
 
 Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
+
+## Aktualizacje z GitHub Releases
+
+- Przy starcie (w tle) backend pyta `api.github.com` o najnowsze wydanie (`backend/app/updates/service.py`), porównuje wersję semver z `app.__version__` i pokazuje administratorowi komunikat z listą zmian. Brak sieci albo błąd GitHuba: ciche pominięcie. Wysyłane jest wyłącznie zapytanie o wersję.
+- „Pobierz i zainstaluj”: instalator i plik `.sha256` z wydania (tylko adresy `github.com` / `*.githubusercontent.com`), porównanie SHA-256, przy niezgodności przerwanie. Stanowisko: instrukcja SmartScreen, zamknięcie okna i uruchomienie instalatora (`desktop/launcher.py`, ponowna kontrola sumy). Serwer: instalator zapisany w katalogu danych, komunikat tylko dla `Presidio-Admins`.
+- Instalator rozpoznaje aktualizację i nie nadpisuje `anonimizator.env` ani danych (CI sprawdza to w workflow „Instalator”).
+- Wydanie: tag `vX.Y.Z` uruchamia `.github/workflows/release.yml` (budowanie, SHA-256, publikacja). Opis: [docs/instalacja-administrator.md](docs/instalacja-administrator.md), „Wydanie nowej wersji”.
 
 ## Po etapie 7: przegląd wykryć (PR #9)
 
@@ -132,6 +140,8 @@ cd frontend; npm run lint; npm test
 | `ANONIMIZATOR_TESSERACT_CMD` | – (z `PATH`) | ścieżka do `tesseract.exe` (np. `C:\Program Files\Tesseract-OCR\tesseract.exe`) |
 | `ANONIMIZATOR_OCR_LANGUAGES` | `pol+eng` | języki OCR Tesseracta |
 | `ANONIMIZATOR_OCR_DPI` | `300` | rozdzielczość renderowania skanów do OCR |
+| `ANONIMIZATOR_UPDATE_CHECK` | `true` | sprawdzanie aktualizacji w GitHub Releases; `false` = wyłączone na stałe (instalator `/UPDATECHECK=0`) |
+| `ANONIMIZATOR_UPDATE_REPO` | `wlado66/presidio-desktop` | repozytorium z wydaniami (jedyne miejsce z adresem) |
 | `ANONIMIZATOR_SSL_CERTFILE` / `ANONIMIZATOR_SSL_KEYFILE` | – | certyfikat i klucz HTTPS (PEM), wymagane w trybie serwerowym |
 | `ANONIMIZATOR_ALLOW_HTTP` | `false` | tryb serwerowy bez HTTPS (tylko testy) |
 | `ANONIMIZATOR_LDAP_URL` | – | np. `ldaps://dc01.urzad.local` |

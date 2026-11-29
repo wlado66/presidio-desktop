@@ -2,15 +2,24 @@
 
 from __future__ import annotations
 
+import os
 import socket
 import threading
 import time
 import urllib.request
+from collections.abc import Callable
+from pathlib import Path
 
 import uvicorn
 
 from app.core.config import Mode, get_settings
 from app.main import create_app
+from app.updates.service import Updater
+
+
+def _start_detached(path: str) -> None:
+    """Uruchamia instalator przez powłokę Windows (prośba UAC o uprawnienia administratora)."""
+    os.startfile(path)  # type: ignore[attr-defined]  # noqa: S606 – zweryfikowany instalator
 
 
 def find_free_port() -> int:
@@ -34,13 +43,40 @@ def wait_until_up(url: str, timeout: float = 30.0) -> bool:
 
 
 class DesktopApi:
-    """Funkcje okna dostępne z interfejsu (window.pywebview.api): natywne okna wyboru plików.
+    """Funkcje okna dostępne z interfejsu (window.pywebview.api): natywne okna wyboru plików
+    i instalacja pobranej aktualizacji.
 
     Ścieżki trafiają potem do backendu, który czyta oryginały wyłącznie do odczytu.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, updater: Updater | None = None) -> None:
         self.window: object | None = None
+        self.updater = updater
+        self.pending_installer: Path | None = None
+
+    def install_update(self) -> bool:
+        """Zamyka okno; instalator uruchamia się po zamknięciu aplikacji (run_pending_installer).
+
+        Ścieżki nie przyjmujemy z interfejsu: bierzemy wyłącznie instalator pobrany przez
+        backend i sprawdzony sumą SHA-256 z wydania.
+        """
+        installer = self.updater.verified_installer() if self.updater else None
+        if installer is None:
+            return False
+        self.pending_installer = installer
+        if self.window is not None:
+            self.window.destroy()  # type: ignore[attr-defined]
+        return True
+
+    def run_pending_installer(self, start: Callable[[str], None] | None = None) -> bool:
+        """Po zamknięciu okna: ponowna kontrola sumy i uruchomienie instalatora (UAC, kreator)."""
+        if self.pending_installer is None or self.updater is None:
+            return False
+        installer = self.updater.verified_installer()
+        if installer is None or installer != self.pending_installer:
+            return False
+        (start or _start_detached)(str(installer))
+        return True
 
     def pick_files(self) -> list[str]:
         import webview
@@ -73,9 +109,8 @@ def main() -> None:
 
     settings = get_settings().model_copy(update={"mode": Mode.STATION, "host": "127.0.0.1"})
     port = find_free_port()
-    server = uvicorn.Server(
-        uvicorn.Config(create_app(settings), host="127.0.0.1", port=port, log_level="warning")
-    )
+    app = create_app(settings)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, name="backend", daemon=True)
     thread.start()
 
@@ -83,13 +118,15 @@ def main() -> None:
     if not wait_until_up(url):
         raise SystemExit("Backend nie uruchomił się w wyznaczonym czasie.")
 
-    api = DesktopApi()
+    api = DesktopApi(app.state.updater)
     api.window = webview.create_window(
         "Anonimizator", url, width=1280, height=820, min_size=(960, 640), js_api=api
     )
     webview.start(gui="edgechromium")
     server.should_exit = True
     thread.join(timeout=5)
+    # Aktualizacja: instalator dopiero po zamknięciu okna i backendu (pliki aplikacji wolne).
+    api.run_pending_installer()
 
 
 if __name__ == "__main__":

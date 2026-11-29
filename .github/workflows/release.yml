@@ -1,0 +1,104 @@
+name: Wydanie
+
+# Po wypchnięciu tagu vX.Y.Z: buduje pełny instalator (modele PL i EN, Tesseract), liczy SHA-256,
+# sprawdza cichą instalację i publikuje wydanie GitHub z instalatorem i plikiem .sha256.
+# Aplikacja pobiera z wydania oba pliki i przed uruchomieniem instalatora porównuje sumę.
+# Instrukcja: docs/instalacja-administrator.md, sekcja „Wydanie nowej wersji”.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wydanie-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wersja z tagu zgodna z pyproject.toml i aplikacją
+        id: version
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Tag $tag nie ma postaci vX.Y.Z" }
+          $version = $Matches[1]
+          $project = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $app = (Select-String -Path backend/app/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          if ($project -ne $version -or $app -ne $version) {
+            throw "Tag $tag, pyproject.toml $project, backend/app/__init__.py $app – wersje muszą być równe"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - uses: astral-sh/setup-uv@v6
+      - run: uv python install 3.12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Inno Setup 6
+        run: |
+          if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and
+              -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+
+      # Podpis kodu: WYŁĄCZONY (na razie wydajemy bez podpisu, Windows pokazuje SmartScreen).
+      # Włączenie w przyszłości: dodaj sekrety SIGN_PFX_BASE64 (certyfikat .pfx w base64)
+      # i SIGN_PFX_PASSWORD, zmień `if: false` na `if: true` i zainstaluj Windows SDK (signtool).
+      # build.ps1 podpisze wtedy instalator i deinstalator (SignThumbprint z $env:SIGN_CERT_THUMBPRINT).
+      - name: Certyfikat do podpisu kodu (wyłączone)
+        if: false
+        env:
+          SIGN_PFX_BASE64: ${{ secrets.SIGN_PFX_BASE64 }}
+          SIGN_PFX_PASSWORD: ${{ secrets.SIGN_PFX_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "podpis.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGN_PFX_BASE64))
+          $password = ConvertTo-SecureString $env:SIGN_PFX_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          Remove-Item $pfx
+          "SIGN_CERT_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+
+      - name: Budowanie pełnego instalatora
+        run: ./installer/build.ps1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Suma SHA-256
+        id: files
+        run: |
+          $setup = Get-ChildItem installer/build/wynik -Filter "Anonimizator-${{ steps.version.outputs.version }}-instalator.exe" | Select-Object -First 1
+          if (-not $setup) { throw "Brak instalatora dla wersji ${{ steps.version.outputs.version }}" }
+          $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
+          # Format zgodny z sha256sum: „<suma>  <nazwa pliku>”.
+          "$hash  $($setup.Name)" | Set-Content -Encoding ascii -NoNewline "$($setup.FullName).sha256"
+          Get-Content "$($setup.FullName).sha256"
+          "installer=$($setup.FullName)" >> $env:GITHUB_OUTPUT
+
+      - name: Cicha instalacja (kontrola przed publikacją)
+        run: |
+          $p = Start-Process "${{ steps.files.outputs.installer }}" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/MODE=station" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Instalator zakończył się kodem $($p.ExitCode)" }
+          foreach ($f in "python\python.exe", "tesseract\tesseract.exe", "frontend\dist\index.html", "LICENSE.txt") {
+            if (-not (Test-Path (Join-Path "$env:ProgramFiles\Anonimizator" $f))) { throw "Brak pliku $f" }
+          }
+
+      - name: Publikacja wydania
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $installer = "${{ steps.files.outputs.installer }}"
+          gh release create "${{ github.ref_name }}" $installer "$installer.sha256" `
+            --verify-tag `
+            --title "Anonimizator ${{ steps.version.outputs.version }}" `
+            --generate-notes

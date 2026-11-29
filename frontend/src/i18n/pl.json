@@ -350,7 +350,41 @@
     "deanonymize_title": "Deanonimizacja",
     "deanonymize": "Dotyczy tylko danych zaszyfrowanych sposobem „Szyfrowanie (odwracalne)”. Potrzebny jest ten sam klucz, którego użyto przy anonimizacji; aplikacja go nie zapisuje.",
     "offline_title": "Bezpieczeństwo",
-    "offline": "Aplikacja działa bez internetu i nie wysyła dokumentów poza komputer lub serwer urzędu. Dziennik zawiera tylko liczby wykryć, bez treści i wartości.",
+    "offline": "Aplikacja działa bez internetu i nie wysyła dokumentów poza komputer lub serwer urzędu. Jedyne połączenie z internetem to sprawdzenie numeru najnowszej wersji (administrator może je wyłączyć w Ustawieniach). Dziennik zawiera tylko liczby wykryć, bez treści i wartości.",
     "full_guide": "Pełna instrukcja: menu Start → „Anonimizator – instrukcja” albo plik docs\\instrukcja-uzytkownika.md w katalogu programu."
+  },
+  "updates": {
+    "available": "Dostępna aktualizacja {{version}}",
+    "notes": "Lista zmian",
+    "download_install": "Pobierz i zainstaluj",
+    "later": "Później",
+    "retry": "Spróbuj ponownie",
+    "downloading": "Pobieranie aktualizacji {{version}}…",
+    "progress": "{{done}} MB z {{total}} MB",
+    "ready_title": "Aktualizacja {{version}} jest pobrana i sprawdzona",
+    "ready_body": "Suma kontrolna SHA-256 instalatora zgadza się z plikiem opublikowanym w wydaniu.",
+    "install": "Zainstaluj…",
+    "smartscreen_title": "Przed instalacją: ostrzeżenie Windows SmartScreen",
+    "smartscreen_intro": "Instalator nie ma jeszcze podpisu cyfrowego, więc Windows wyświetli okno „System Windows ochronił ten komputer”. Instalator został sprawdzony sumą kontrolną SHA-256.",
+    "smartscreen_step1": "Kliknij „Więcej informacji”.",
+    "smartscreen_step2": "Kliknij „Uruchom mimo to”.",
+    "smartscreen_step3": "Potwierdź prośbę o uprawnienia administratora i przejdź przez kreator instalacji.",
+    "data_kept": "Ustawienia, profile, przypisy własne, dziennik audytu, pliki robocze i konfiguracja zostają bez zmian.",
+    "close_note": "Aplikacja zamknie się, a instalator uruchomi się po jej zamknięciu. Po instalacji uruchom Anonimizator ponownie.",
+    "server_note": "Instalator zapisano na serwerze. Uruchom go na serwerze jako administrator; usługa zostanie zatrzymana na czas instalacji i uruchomiona ponownie, konfiguracja zostaje bez zmian. Plik:",
+    "close_and_install": "Zamknij aplikację i zainstaluj",
+    "install_failed": "Nie udało się uruchomić instalatora (plik zmienił się albo zniknął). Pobierz aktualizację ponownie.",
+    "up_to_date": "Masz najnowszą wersję.",
+    "check_failed": "Nie udało się sprawdzić aktualizacji (brak połączenia z internetem albo GitHub jest niedostępny). Aplikacja działa normalnie."
+  },
+  "settings": {
+    "language_hint": "Język interfejsu zmienisz przełącznikiem w prawym górnym rogu.",
+    "admin_only": "Pozostałe ustawienia aplikacji zmienia administrator.",
+    "updates_title": "Aktualizacje",
+    "current_version": "Zainstalowana wersja: {{version}}",
+    "check_updates": "Sprawdzaj aktualizacje",
+    "policy_disabled": "Sprawdzanie aktualizacji wyłączył administrator w konfiguracji instalacji.",
+    "privacy": "Przy starcie aplikacja pyta GitHub (wlado66/presidio-desktop) tylko o numer najnowszej wersji. Nie wysyła żadnych dokumentów ani danych. Bez internetu sprawdzenie jest po cichu pomijane.",
+    "check_now": "Sprawdź aktualizacje"
   }
 }

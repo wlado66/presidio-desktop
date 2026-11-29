@@ -350,7 +350,41 @@
     "deanonymize_title": "Deanonymization",
     "deanonymize": "Works only for data anonymized with “Encrypt (reversible)”. You need the same key that was used for anonymization; the app does not store it.",
     "offline_title": "Security",
-    "offline": "The app works without internet and never sends documents outside the office computer or server. The log holds only detection counts, never content or values.",
+    "offline": "The app works without internet and never sends documents outside the office computer or server. The only internet connection is a check for the latest version number (the administrator can turn it off in Settings). The log holds only detection counts, never content or values.",
     "full_guide": "Full guide (Polish): Start menu → “Anonimizator – instrukcja”, or docs\\instrukcja-uzytkownika.md in the program folder."
+  },
+  "updates": {
+    "available": "Update {{version}} is available",
+    "notes": "Release notes",
+    "download_install": "Download and install",
+    "later": "Later",
+    "retry": "Try again",
+    "downloading": "Downloading update {{version}}…",
+    "progress": "{{done}} MB of {{total}} MB",
+    "ready_title": "Update {{version}} is downloaded and verified",
+    "ready_body": "The installer's SHA-256 checksum matches the file published with the release.",
+    "install": "Install…",
+    "smartscreen_title": "Before installing: Windows SmartScreen warning",
+    "smartscreen_intro": "The installer is not digitally signed yet, so Windows will show “Windows protected your PC”. The installer has been verified with its SHA-256 checksum.",
+    "smartscreen_step1": "Click “More info”.",
+    "smartscreen_step2": "Click “Run anyway”.",
+    "smartscreen_step3": "Confirm the administrator prompt and go through the setup wizard.",
+    "data_kept": "Settings, profiles, custom notes, the audit log, working files and configuration are kept.",
+    "close_note": "The application will close and the installer will start after it closes. Start Anonimizator again after the installation.",
+    "server_note": "The installer was saved on the server. Run it on the server as an administrator; the service is stopped during installation and started again, the configuration is kept. File:",
+    "close_and_install": "Close the application and install",
+    "install_failed": "Could not start the installer (the file changed or is missing). Download the update again.",
+    "up_to_date": "You have the latest version.",
+    "check_failed": "Could not check for updates (no internet connection or GitHub is unavailable). The application works normally."
+  },
+  "settings": {
+    "language_hint": "Change the interface language with the switch in the top right corner.",
+    "admin_only": "Other application settings are managed by the administrator.",
+    "updates_title": "Updates",
+    "current_version": "Installed version: {{version}}",
+    "check_updates": "Check for updates",
+    "policy_disabled": "Update checks were disabled by the administrator in the installation configuration.",
+    "privacy": "At startup the application asks GitHub (wlado66/presidio-desktop) only for the latest version number. It sends no documents or data. Without internet the check is silently skipped.",
+    "check_now": "Check for updates"
   }
 }

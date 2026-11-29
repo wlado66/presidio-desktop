@@ -1,3 +1,6 @@
+import os
+import socket
+
 import pytest
 import spacy
 from presidio_analyzer import AnalyzerEngine
@@ -9,6 +12,37 @@ from app.core.offline import enforce_offline
 from app.recognizers.pl import polish_recognizers
 
 enforce_offline()
+# Testy nigdy nie pytają GitHuba o aktualizacje (testy aktualizacji podają atrapę sieci).
+os.environ["ANONIMIZATOR_UPDATE_CHECK"] = "false"
+
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "testserver"}
+
+
+class NetworkBlockedError(OSError):
+    """Test próbował połączyć się z internetem."""
+
+
+@pytest.fixture(autouse=True)
+def block_network(monkeypatch):  # type: ignore[no-untyped-def]
+    """Praca offline: każde połączenie poza ten komputer kończy się błędem."""
+    real_connect = socket.socket.connect
+    real_getaddrinfo = socket.getaddrinfo
+
+    def _host(address: object) -> str:
+        return str(address[0] if isinstance(address, tuple) else address)
+
+    def guarded_connect(self, address):  # type: ignore[no-untyped-def]
+        if self.family in (socket.AF_INET, socket.AF_INET6) and _host(address) not in LOCAL_HOSTS:
+            raise NetworkBlockedError(f"Połączenie sieciowe zablokowane w testach: {address}")
+        return real_connect(self, address)
+
+    def guarded_getaddrinfo(host, *args, **kwargs):  # type: ignore[no-untyped-def]
+        if host is not None and str(host) not in LOCAL_HOSTS:
+            raise NetworkBlockedError(f"DNS zablokowany w testach: {host}")
+        return real_getaddrinfo(host, *args, **kwargs)
+
+    monkeypatch.setattr(socket.socket, "connect", guarded_connect)
+    monkeypatch.setattr(socket, "getaddrinfo", guarded_getaddrinfo)
 
 
 @Language.component("test_lower_lemma")
