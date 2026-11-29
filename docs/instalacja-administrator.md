@@ -42,7 +42,8 @@ certyfikat z firmowego urzędu certyfikacji (zaufany przez GPO). Instalator jest
 
 ## 3. Instalacja
 
-Uruchom instalator jako administrator. Kreator pyta o:
+Uruchom instalator jako administrator. Kreator najpierw pokazuje licencję GNU AGPL-3.0 (tekst
+oficjalny, po angielsku), którą trzeba zaakceptować, a potem pyta o:
 
 1. **Składniki**: aplikacja i model polski (zawsze), model angielski, Tesseract OCR.
 2. **Tryb**:
@@ -54,6 +55,9 @@ Uruchom instalator jako administrator. Kreator pyta o:
    opcjonalne **awaryjne konto administratora** (login i hasło, min. 12 znaków).
 
 ### Instalacja bez kreatora (Intune, GPO, skrypt)
+
+Instalacja z `/VERYSILENT` (albo `/SILENT`) pomija ekran licencji. Licencja GNU AGPL-3.0 obowiązuje
+tak samo, jej tekst jest w `LICENSE.txt` w katalogu programu.
 
 ```bat
 Anonimizator-<wersja>-instalator.exe /VERYSILENT /SUPPRESSMSGBOXES /MODE=station

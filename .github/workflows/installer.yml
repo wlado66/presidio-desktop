@@ -49,7 +49,7 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Instalator zakończył się kodem $($p.ExitCode)" }
           $app = "$env:ProgramFiles\Anonimizator"
           Get-Content "$app\anonimizator.env"
-          foreach ($f in "python\python.exe", "tesseract\tesseract.exe", "frontend\dist\index.html", "docs\instrukcja-uzytkownika.md", "THIRD_PARTY.md") {
+          foreach ($f in "python\python.exe", "tesseract\tesseract.exe", "frontend\dist\index.html", "docs\instrukcja-uzytkownika.md", "THIRD_PARTY.md", "LICENSE.txt") {
             if (-not (Test-Path (Join-Path $app $f))) { throw "Brak pliku $f" }
           }
 
