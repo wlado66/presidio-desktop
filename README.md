@@ -21,7 +21,7 @@ Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
 - Tryb serwer: usługa Windows (WinSW, konto `LocalService`), katalog danych `%ProgramData%\Anonimizator` z uprawnieniami tylko dla administratorów i usługi, reguła zapory, konfiguracja w `anonimizator.env` (`ANONIMIZATOR_CONFIG`).
 - Opcjonalny podpis kodu (`-SignThumbprint`, signtool z Windows SDK). Suma SHA-256 obok instalatora.
 - CI „Instalator” (Windows): budowanie, cicha instalacja, Tesseract `pol`, start aplikacji z paczki i analiza tekstu, deinstalacja.
-- Instrukcje: [docs/instrukcja-uzytkownika.md](docs/instrukcja-uzytkownika.md), [docs/instalacja-administrator.md](docs/instalacja-administrator.md); ekran **Pomoc** w aplikacji. Licencje składników: [installer/THIRD_PARTY.md](installer/THIRD_PARTY.md).
+- Instrukcje: [docs/instrukcja-uzytkownika.md](docs/instrukcja-uzytkownika.md), [docs/instalacja-administrator.md](docs/instalacja-administrator.md); ekran **Pomoc** w aplikacji. Licencja: [GNU AGPL-3.0](LICENSE). Licencje składników: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Etap 6 (tryb serwerowy)
 

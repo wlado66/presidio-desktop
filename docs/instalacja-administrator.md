@@ -175,5 +175,7 @@ Uruchamiany ręcznie na komputerze z Pythonem i `locust`, przeciw działającemu
 
 ## 10. Licencje
 
-Lista składników i licencji: `THIRD_PARTY.md` w katalogu programu. Uwaga: PyMuPDF (AGPL-3.0) i polski
-model spaCy (GPL-3.0) są dopuszczone wyłącznie do użytku wewnętrznego urzędu.
+Anonimizator jest udostępniany na licencji GNU AGPL-3.0 (`LICENSE.txt` w katalogu programu).
+Lista składników i licencji: `THIRD_PARTY.md`. PyMuPDF (AGPL-3.0) i polski model spaCy (GPL-3.0)
+są zgodne z AGPL-3.0. Udostępniając zmienioną wersję użytkownikom przez sieć (tryb serwer), trzeba
+im też udostępnić jej kod źródłowy (art. 13 AGPL-3.0).
