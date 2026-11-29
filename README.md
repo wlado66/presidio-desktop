@@ -4,6 +4,9 @@ Przyjazna aplikacja dla Windows 11 do wykrywania i anonimizacji danych osobowych
 zbudowana na bibliotekach [Presidio](https://github.com/data-privacy-stack/presidio).
 Działa w pełni offline, na pojedynczym stanowisku lub jako serwer dla ok. 10 użytkowników.
 
+Projekt open source na licencji [GNU AGPL-3.0](LICENSE); licencje składników: [THIRD_PARTY.md](THIRD_PARTY.md).
+Przeznaczony m.in. dla urzędów i instytucji publikujących dokumenty (BIP, udostępnianie informacji publicznej).
+
 Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
 
 ## Po etapie 7: przegląd wykryć (PR #9)

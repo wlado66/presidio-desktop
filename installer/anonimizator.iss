@@ -24,7 +24,12 @@ AppId={{6E0D8C1B-2F4A-4C9B-9E7D-3A51B2C4D8F0}
 AppName=Anonimizator
 AppVersion={#AppVersion}
 AppVerName=Anonimizator {#AppVersion}
-AppPublisher=Urząd (użytek wewnętrzny)
+AppPublisher=presidio-desktop (projekt open source, AGPL-3.0)
+AppPublisherURL=https://github.com/wlado66/presidio-desktop
+AppSupportURL=https://github.com/wlado66/presidio-desktop/issues
+; Ekran licencji (GNU AGPL-3.0) do akceptacji w kreatorze. /SILENT i /VERYSILENT go pomijają
+; (np. Intune/GPO); tekst licencji trafia też do {app}\LICENSE.txt.
+LicenseFile={#StagingDir}\LICENSE.txt
 DefaultDirName={autopf}\Anonimizator
 DefaultGroupName=Anonimizator
 DisableProgramGroupPage=yes
@@ -51,6 +56,10 @@ SignedUninstaller=yes
 [Languages]
 Name: "pl"; MessagesFile: "compiler:Languages\Polish.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
+
+[Messages]
+pl.LicenseLabel3=Program jest udostępniany na licencji GNU Affero General Public License v3.0. Oficjalny tekst licencji jest w języku angielskim. Przeczytaj go i zaakceptuj, aby kontynuować instalację.
+en.LicenseLabel3=This program is licensed under the GNU Affero General Public License v3.0. Please read the license and accept it to continue the installation.
 
 [CustomMessages]
 pl.ModeTitle=Tryb pracy

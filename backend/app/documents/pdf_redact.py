@@ -1,6 +1,6 @@
 """PDF: prawdziwa redakcja stron tekstowych i zamalowanie + OCR dla skanów.
 
-Cały kod PyMuPDF (licencja AGPL, zaakceptowana przez właściciela 28.11.2026) jest w tym
+Cały kod PyMuPDF (AGPL-3.0, jak cały projekt) jest w tym
 module, za interfejsem DocumentHandler, żeby dało się go wymienić.
 
 - Strona z warstwą tekstu: segment = tekst strony zbudowany ze znaków (z ramkami).
