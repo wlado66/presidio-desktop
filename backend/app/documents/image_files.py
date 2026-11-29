@@ -52,7 +52,7 @@ class ImageHandler(DocumentHandler):
         target: Path,
         replacements: dict[str, str],
         spans: dict[str, list[Span]],
-    ) -> None:
+    ) -> dict[str, str]:
         frames = _frames(source)
         out: list[Image.Image] = []
         for n, frame in enumerate(frames):
@@ -73,6 +73,7 @@ class ImageHandler(DocumentHandler):
             out[0].save(target, format=fmt, save_all=True, append_images=out[1:])
         else:
             out[0].save(target, format=fmt, **options)
+        return {}  # obraz nie ma warstwy tekstu
 
     def all_text(self, path: Path) -> str:
         return "\n".join(ocr.build_text(ocr.ocr_words(f))[0] for f in _frames(path))

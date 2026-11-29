@@ -266,7 +266,9 @@ class ZipHandler(DocumentHandler):
         target: Path,
         replacements: dict[str, str],
         spans: dict[str, list[Span]],
-    ) -> None:
+    ) -> dict[str, str]:
+        layers: dict[str, str] = {}
+
         def member(
             i: int, info: zipfile.ZipInfo, handler: DocumentHandler, src: Path, dst: Path
         ) -> str:
@@ -277,8 +279,10 @@ class ZipHandler(DocumentHandler):
                 if k.startswith(prefix) and k != f"{i}/name"
             }
             inner_spans = {k[len(prefix) :]: v for k, v in spans.items() if k.startswith(prefix)}
-            if inner_spans:
-                handler.write_spans(src, dst, inner, inner_spans)
+            if inner_spans or not inner:
+                # bez zmian też przez write_spans: PDF zwraca warstwy OCR stron skanu
+                added = handler.write_spans(src, dst, inner, inner_spans)
+                layers.update({prefix + k: v for k, v in added.items()})
             else:
                 handler.write(src, dst, inner)  # zawsze: czyści też metadane
             fixed = self._legislator_role(names, info.filename) if legislator else None
@@ -291,6 +295,7 @@ class ZipHandler(DocumentHandler):
         with zipfile.ZipFile(source) as zf:
             legislator, names = self.is_legislator(zf), set(zf.namelist())
         self._rewrite(source, target, member)
+        return layers
 
     def append_note(self, path: Path, lines: list[str]) -> bool:
         missing: list[bool] = []

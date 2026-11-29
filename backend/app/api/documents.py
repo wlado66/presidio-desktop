@@ -257,6 +257,7 @@ def export_document(
             req.encryption_key,
             Path(req.target_dir) if req.target_dir else None,
             note,
+            analyzer=engines[0],
         )
     except (WorkspaceError, UnsupportedFormatError) as exc:
         raise _err(exc) from exc

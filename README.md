@@ -46,7 +46,7 @@ Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
 ## Etap 4 (PDF tekstowe i skany, obrazy)
 
 - **PDF tekstowy**: prawdziwa redakcja (PyMuPDF), usuwany jest tylko tekst i fragmenty obrazów/grafiki pod polami redakcji; reszta strony pozostaje zaznaczalna i przeszukiwalna. Test obowiązkowy: pdfplumber nie znajduje w wyniku żadnej zredagowanej wartości.
-- **Skan PDF**: rozpoznanie per strona (strona bez warstwy tekstowej = skan), OCR Tesseract `pol+eng`, zamalowanie PII na obrazie strony i nowa warstwa tekstu z OCR już bez danych osobowych. Strony mieszane obsługiwane osobno.
+- **Skan PDF**: rozpoznanie per strona (strona bez warstwy tekstowej = skan), OCR Tesseract `pol+eng`, zamalowanie PII na obrazie strony i nowa warstwa tekstu z OCR już bez danych osobowych. Strony mieszane obsługiwane osobno. Warstwę OCR dostaje każda strona skanu, także bez redakcji; jej tekst przechodzi kontrolę wykryć (`workspace/ocr_check.py`), a wykrycia spoza przeglądu wstrzymują eksport (409) i trafiają do przeglądu. Strony z warstwą tekstu nie przechodzą ponownie OCR.
 - Zawsze usuwane: metadane, załączniki, adnotacje, formularze, JavaScript; zapis bez trybu przyrostowego. Przypis o wyłączeniu jawności na końcu ostatniej strony albo na nowej stronie.
 - **Obrazy** PNG/JPG/TIFF/BMP: OCR, czarne prostokąty w miejscach PII, zapis bez EXIF.
 - Paczki Legislatora: eksport zawiera teraz także PDF-y (akt, uzasadnienie, załączniki).

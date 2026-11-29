@@ -51,13 +51,17 @@ class DocumentHandler(ABC):
         target: Path,
         replacements: dict[str, str],
         spans: dict[str, list[Span]],
-    ) -> None:
+    ) -> dict[str, str]:
         """Zapis, gdy znane są dokładne zakresy wykryć (początek, koniec, tekst zastępczy).
 
         Formaty z redakcją (PDF, obrazy) zakrywają dokładnie te zakresy; pozostałe
         używają pełnego nowego tekstu segmentu.
+
+        Zwraca tekst dodany do eksportu przez OCR na fragmentach bez redakcji
+        (id segmentu → tekst warstwy), do kontroli wykryć przed wydaniem eksportu.
         """
         self.write(source, target, replacements)
+        return {}
 
     def append_note(self, path: Path, lines: list[str]) -> bool:
         """Dopisuje przypis do gotowego eksportu (plik aplikacji, nie oryginał).

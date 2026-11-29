@@ -90,7 +90,11 @@ Jak wygląda wynik:
 - **PDF tekstowy** – prawdziwa redakcja: tekst pod czarnym polem jest usuwany z pliku, reszta strony
   pozostaje zaznaczalna i przeszukiwalna.
 - **PDF skan i obrazy** – rozpoznawanie tekstu (OCR, polski i angielski), zamalowanie danych na obrazie
-  i nowa warstwa tekstu już bez danych osobowych, więc wynik nadal da się przeszukiwać.
+  i nowa warstwa tekstu już bez danych osobowych, więc wynik nadal da się przeszukiwać. Warstwę
+  tekstu dostaje każda strona skanu, także ta, na której nic nie zakrywasz. Przy eksporcie aplikacja
+  sprawdza tekst takich stron ponownie: jeśli znajdzie dane, których nie było w przeglądzie, wstrzymuje
+  eksport i dopisuje je do przeglądu (oznaczone „Kontrola OCR przy eksporcie”). Zdecyduj, czy je zakryć,
+  i wyeksportuj plik ponownie.
 - **Paczka Legislatora** – wynikiem jest `<nazwa>_zanonimizowany.zip` z dokumentami do publikacji
   (`akt.docx` oraz PDF-y aktu, uzasadnienia i załączników). Pliki techniczne i podpis są pomijane.
 
