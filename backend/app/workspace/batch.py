@@ -18,7 +18,7 @@ from app.documents.registry import SUPPORTED_EXTENSIONS
 from app.jobs.queue import JobContext
 from app.profiles.schemas import ProfileData
 from app.workspace import files
-from app.workspace.service import Workspace, WorkspaceError
+from app.workspace.service import UnreviewedDetectionsError, Workspace, WorkspaceError
 
 REPORT_NAME = "raport_anonimizacji.csv"
 ZIP_NAME = "wyniki_anonimizacji.zip"
@@ -93,7 +93,14 @@ def run_batch(
                 d.entity_type for s in item.segments for d in s.detections if not d.excluded
             )
             _, info, local = workspace.export(
-                item.id, owner, anonymizer, profile, encryption_key, target_dir, note
+                item.id,
+                owner,
+                anonymizer,
+                profile,
+                encryption_key,
+                target_dir,
+                note,
+                analyzer=analyzer,
             )
             exported.append(local)
             if info.note_file:
@@ -110,6 +117,14 @@ def run_batch(
             )
             if on_file:
                 on_file(item.filename, dict(counts), True)
+        except UnreviewedDetectionsError as exc:
+            # Bez eksportu: plik zostaje w plikach roboczych z nowymi wykryciami do przeglądu.
+            row.update(
+                status=f"do sprawdzenia (bez eksportu): {exc} Plik jest na ekranie Dokumenty.",
+                kod="check",
+            )
+            if on_file:
+                on_file(row["plik"], {}, False)
         except Exception as exc:  # noqa: BLE001 – błąd jednego pliku nie przerywa całości
             row["status"] = f"błąd: {exc}"
             if on_file:

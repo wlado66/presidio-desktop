@@ -29,6 +29,7 @@ from app.profiles.schemas import ProfileData
 from app.text import service as text_service
 from app.workspace import files
 from app.workspace.models import ExportInfo, SegmentState, WorkItem, WorkItemSummary, now
+from app.workspace.ocr_check import RECOGNIZER, check_layers
 
 STATE_FILE = "stan.json"
 REPLACE_RETRIES = 20
@@ -127,6 +128,19 @@ class WorkspaceError(Exception):
     def __init__(self, message: str, status: int = 400) -> None:
         super().__init__(message)
         self.status = status
+
+
+class UnreviewedDetectionsError(WorkspaceError):
+    """Kontrola OCR przy eksporcie znalazła dane spoza przeglądu; eksport wstrzymany."""
+
+    def __init__(self, count: int) -> None:
+        super().__init__(
+            f"Kontrola OCR przy eksporcie znalazła na stronach skanu bez redakcji "
+            f"dane do sprawdzenia ({count}). Dodano je do przeglądu wykryć (oznaczone "
+            f"„{RECOGNIZER}”) albo do uwag. Sprawdź je i wyeksportuj plik ponownie.",
+            409,
+        )
+        self.count = count
 
 
 class Workspace:
@@ -341,7 +355,10 @@ class Workspace:
         encryption_key: str | None = None,
         target_dir: Path | None = None,
         note: list[str] | None = None,
+        *,
+        analyzer: AnalyzerEngine,
     ) -> tuple[WorkItem, ExportInfo, Path]:
+        """analyzer: kontrola warstwy OCR dodanej do stron skanu bez redakcji."""
         item = self.get(item_id, owner)
         copy = self.copy_path(item)
         handler = handler_for(copy)
@@ -377,10 +394,39 @@ class Workspace:
             name = str(Path(name).with_suffix(suffix))
 
         def write(local: Path) -> set[str]:
-            handler.write_spans(copy, local, replacements, spans)
+            layers = handler.write_spans(copy, local, replacements, spans)
+            found = self._review_ocr_layers(item, layers, analyzer, profile) if layers else 0
+            if found:
+                local.unlink(missing_ok=True)  # nie wydajemy eksportu z nieprzejrzanym tekstem
+                raise UnreviewedDetectionsError(found)
             return protected
 
         return self._export_with(item, name, write, target_dir, note)
+
+    def _review_ocr_layers(
+        self,
+        item: WorkItem,
+        layers: dict[str, str],
+        analyzer: AnalyzerEngine,
+        profile: ProfileData,
+    ) -> int:
+        """Dopisuje do przeglądu wykrycia z warstwy OCR stron bez redakcji.
+
+        Zwraca liczbę nowych wykryć i uwag; > 0 oznacza, że eksport trzeba wstrzymać.
+        """
+        result = check_layers(item.segments, layers, analyzer, profile)
+        if not result.count:
+            return 0
+        with self.lock(item.id):
+            fresh = self.get(item.id, item.owner)
+            new_notes = [w for w in result.unplaced if w not in fresh.warnings]
+            for segment in fresh.segments:
+                segment.detections += result.added.get(segment.id, [])
+                segment.detections.sort(key=lambda d: d.start)
+            fresh.warnings += new_notes
+            self.save(fresh)
+        # Uwaga już znana z poprzedniego eksportu: użytkownik ją widział, nie blokujemy.
+        return sum(len(v) for v in result.added.values()) + len(new_notes)
 
     def export_with(
         self,

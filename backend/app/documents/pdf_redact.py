@@ -8,6 +8,7 @@ module, za interfejsem DocumentHandler, żeby dało się go wymienić.
   reszta strony zostaje zaznaczalna i przeszukiwalna.
 - Strona bez tekstu (skan): segment = tekst z OCR. Eksport: obraz strony z zamalowanymi
   miejscami PII, potem OCR Tesseract tworzy stronę z warstwą tekstu już bez danych.
+  Strona skanu bez redakcji też dostaje warstwę OCR (cały wynik ma być przeszukiwalny).
 - Zawsze: usunięte metadane, XMP, załączniki, adnotacje, formularze, JavaScript, linki;
   zapis bez trybu przyrostowego (bez historii zmian).
 """
@@ -60,6 +61,13 @@ def _text_page(page: Any) -> tuple[str, list[Any]]:
                     parts.append(ch["c"])
                     rects.append(pymupdf.Rect(ch["bbox"]))
     return "".join(parts), rects
+
+
+def _kind(page: Any, text: str) -> str:
+    """„text” (ma warstwę tekstu), „scan” (obraz bez tekstu) albo „empty”."""
+    if len(text.strip()) >= MIN_TEXT_CHARS or (text.strip() and not page.get_images()):
+        return "text"
+    return "scan" if page.get_images() else "empty"
 
 
 def _render(page: Any, dpi: int) -> Image.Image:
@@ -120,9 +128,10 @@ class PdfHandler(DocumentHandler):
 
     def _page(self, page: Any) -> _Page:
         text, chars = _text_page(page)
-        if len(text.strip()) >= MIN_TEXT_CHARS or (text.strip() and not page.get_images()):
+        kind = _kind(page, text)
+        if kind == "text":
             return _Page("text", text, chars, [], 1.0)
-        if not page.get_images():
+        if kind == "empty":
             return _Page("empty", "", [], [], 1.0)
         image = _render(page, self.dpi)
         words = ocr.ocr_words(image)
@@ -156,10 +165,7 @@ class PdfHandler(DocumentHandler):
 
     @staticmethod
     def _page_kind(page: Any) -> str:
-        text = page.get_text().strip()
-        if len(text) >= MIN_TEXT_CHARS or (text and not page.get_images()):
-            return "text"
-        return "scan" if page.get_images() else "empty"
+        return _kind(page, _text_page(page)[0])
 
     def write(self, source: Path, target: Path, replacements: dict[str, str]) -> None:
         """Bez dokładnych zakresów: zakresy z porównania starego i nowego tekstu."""
@@ -177,12 +183,23 @@ class PdfHandler(DocumentHandler):
         target: Path,
         replacements: dict[str, str],
         spans: dict[str, list[Span]],
-    ) -> None:
+    ) -> dict[str, str]:
+        """Każda strona skanu dostaje warstwę tekstu z OCR, także strona bez redakcji.
+
+        Zwraca tekst warstwy OCR stron skanu bez redakcji (id segmentu → tekst), żeby
+        eksport mógł sprawdzić, czy nie ma w nim danych pominiętych w przeglądzie.
+        Strony z warstwą tekstu (także w PDF mieszanym) nie przechodzą ponownie OCR.
+        """
+        unredacted: dict[str, str] = {}
         with self._open(source) as doc:
             scanned: dict[int, bytes] = {}
             for n, page in enumerate(doc):
                 ranges = spans.get(f"p{n}", [])
                 if not ranges:
+                    if self._page_kind(page) == "scan":
+                        scanned[n] = ocr.image_to_pdf(_render(page, self.dpi), self.dpi)
+                        with pymupdf.open(stream=scanned[n], filetype="pdf") as layer:
+                            unredacted[f"p{n}"] = layer[0].get_text()
                     continue
                 info = self._page(page)
                 if info.kind == "text":
@@ -236,6 +253,7 @@ class PdfHandler(DocumentHandler):
                 doc.delete_page(n + 1)
             doc.set_metadata({})
             doc.save(str(target), garbage=4, deflate=True, clean=True)
+        return unredacted
 
     def append_note(self, path: Path, lines: list[str]) -> bool:
         html = "".join(

@@ -292,6 +292,10 @@ export function DocumentsPage() {
       await reload();
     } catch (e) {
       fail(e);
+      // 409: kontrola OCR dopisała wykrycia do przeglądu – pokaż je od razu
+      if (e instanceof ApiError && e.status === 409) {
+        showItem(await documentsApi.get(item.id).catch(() => item));
+      }
     } finally {
       setBusy(null);
     }
