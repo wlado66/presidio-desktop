@@ -110,7 +110,8 @@ Get-ChildItem $Staging -Recurse -Directory -Filter "__pycache__" | Remove-Item -
 Copy-Item (Join-Path $Root "README.md") $Staging
 New-Item -ItemType Directory -Force -Path (Join-Path $Staging "docs") | Out-Null
 Copy-Item (Join-Path $Root "docs\*.md") (Join-Path $Staging "docs")
-Copy-Item (Join-Path $PSScriptRoot "THIRD_PARTY.md") $Staging
+Copy-Item (Join-Path $Root "THIRD_PARTY.md") $Staging
+Copy-Item (Join-Path $Root "LICENSE") (Join-Path $Staging "LICENSE.txt")
 
 if (-not $SkipFrontend) {
     Step "Frontend (npm ci + build)"

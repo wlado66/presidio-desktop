@@ -11,3 +11,16 @@ dist/
 build/
 *.log
 *.tsbuildinfo
+
+# Dane i pliki, które nie mogą trafić do repozytorium (próbki z prawdziwymi danymi, stan pracy)
+*.zipx
+/probki/
+/robocze/
+*.db
+*.sqlite
+*.sqlite3
+anonimizator.env
+*.pem
+*.key
+*.pfx
+.claude/settings.local.json
