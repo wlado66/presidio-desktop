@@ -8,7 +8,8 @@ Założenia oznaczone **[Z]** potwierdź lub popraw przed startem.
 - Priorytetowe dane: **DOCX, PDF (tekstowe i skany), Excel, obrazy**.
 - **Pełny offline**: żadnych połączeń sieciowych w czasie działania (poza LAN w trybie serwer).
 - Logowanie w trybie serwer: **Active Directory**.
-- Aplikacja wyłącznie do **użytku wewnętrznego** (AGPL PyMuPDF akceptowalna).
+- **Projekt publiczny na licencji AGPL-3.0** (decyzja właściciela 29.11.2026, repozytorium https://github.com/wlado66/presidio-desktop). Wcześniej był przeznaczony tylko do użytku wewnętrznego. Licencja jest zgodna z PyMuPDF (AGPL-3.0) i polskim modelem spaCy (GPL-3.0); składniki i licencje w `THIRD_PARTY.md`.
+- **Repozytorium jest publiczne**: żadnych prawdziwych danych osobowych ani danych identyfikujących konkretny urząd w kodzie, testach, dokumentacji, komunikatach commitów i opisach PR (tylko dane fikcyjne lub powszechne przykłady, np. Jan Kowalski, `example.com`, `urzad.local`). Próbki od użytkowników nigdy nie trafiają do repozytorium. Commity z adresem noreply GitHuba.
 - **Oryginał nigdy nie jest zmieniany**: aplikacja tworzy osobny plik roboczy i osobny eksport zanonimizowanego pliku (szczegóły w sekcji „Pliki: oryginał, plik roboczy, eksport”).
 - PDF po redakcji ma być **przeszukiwalny**: prawdziwa redakcja dla PDF tekstowych, zamalowanie + OCR dla skanów.
 
@@ -25,7 +26,7 @@ analyzer, anonymizer, image-redactor, structured. Dwa tryby z jednego instalator
 - Baza: SQLite przez SQLAlchemy 2 + Alembic. Nigdy nie zapisuj treści dokumentów ani wykrytych wartości PII w bazie ani w logach.
 - Frontend: React 18 + TypeScript + Vite + Fluent UI v9 (`@fluentui/react-components`), tryb jasny/ciemny wg systemu, i18n (`react-i18next`), domyślnie PL, EN do wyboru przez użytkownika (zapamiętane w profilu).
 - Dokumenty: `python-docx`, `openpyxl`, `pdfplumber` (odczyt), `pikepdf` (składanie PDF), `extract-msg`/`email` dla .msg/.eml.
-- Redakcja PDF: PyMuPDF (`add_redact_annot` + `apply_redactions`). Licencja AGPL zaakceptowana przez właściciela (aplikacja wyłącznie do użytku wewnętrznego, 28.11.2026); mimo to cały kod PyMuPDF trzymaj w jednym module `backend/app/documents/pdf_redact.py` za interfejsem, żeby dało się go wymienić. Nie dodawaj innych zależności AGPL (np. Ghostscript, ocrmypdf) bez pytania.
+- Redakcja PDF: PyMuPDF (`add_redact_annot` + `apply_redactions`). Projekt jest na licencji AGPL-3.0 (29.11.2026), zgodnej z PyMuPDF; mimo to cały kod PyMuPDF trzymaj w jednym module `backend/app/documents/pdf_redact.py` za interfejsem, żeby dało się go wymienić. Nie dodawaj innych zależności AGPL/GPL (np. Ghostscript, ocrmypdf) ani zależności o licencji niezgodnej z AGPL-3.0 bez pytania; każdą nową zależność dopisz do `THIRD_PARTY.md`.
 - OCR: Tesseract (UB Mannheim build) z `pol` i `eng`, ścieżka konfigurowalna.
 - NLP: spaCy `pl_core_news_lg` i `en_core_web_lg` **[Z]**; Transformers/GLiNER jako opcja w ustawieniach.
 - Auth (tryb serwer): Active Directory przez LDAPS (`ldap3`, bind na konto użytkownika), role mapowane z grup AD (np. `Presidio-Users`, `Presidio-Admins`, nazwy konfigurowalne). Sesje w ciasteczku HttpOnly + CSRF. Jedno lokalne konto awaryjne admina (argon2-cffi), domyślnie wyłączone. Logowanie zintegrowane Windows (Kerberos/SPNEGO, `pyspnego`) jako etap dodatkowy **[Z]**.

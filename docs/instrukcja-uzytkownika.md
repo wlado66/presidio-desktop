@@ -4,7 +4,8 @@ Anonimizator wyszukuje dane osobowe w tekstach i plikach (imiona i nazwiska, PES
 dokumentów, rachunków, telefonów, adresy e-mail, adresy) i przygotowuje wersję zanonimizowaną, np. do
 publikacji w BIP albo do udostępnienia informacji publicznej.
 
-Aplikacja działa w pełni na komputerze urzędu. Nie łączy się z internetem i nie wysyła nigdzie dokumentów.
+Aplikacja działa w pełni na Twoim komputerze albo na serwerze w sieci lokalnej. Nie łączy się z internetem
+i nie wysyła nigdzie dokumentów.
 
 > **Ważne.** Automatyczne wykrywanie nie gwarantuje znalezienia wszystkich danych. Zawsze przejrzyj
 > wykrycia przed eksportem i przeczytaj wynik przed publikacją.
@@ -14,7 +15,7 @@ Aplikacja działa w pełni na komputerze urzędu. Nie łączy się z internetem 
 - **Stanowisko** (aplikacja na Twoim komputerze): uruchom „Anonimizator” z menu Start albo z pulpitu.
   Przy pierwszym uruchomieniu silnik ładuje modele językowe, co trwa do około minuty (komunikat
   „Uruchamianie silnika…”).
-- **Serwer** (aplikacja w sieci urzędu): otwórz w przeglądarce Edge adres podany przez administratora,
+- **Serwer** (aplikacja w sieci lokalnej, np. urzędu): otwórz w przeglądarce Edge adres podany przez administratora,
   np. `https://anonimizator.urzad.local:8443/`, i zaloguj się kontem domenowym (tym samym co do Windows).
   Sesja wygasa po 8 godzinach bezczynności. Po pracy kliknij „Wyloguj”.
 
