@@ -4,8 +4,9 @@ Anonimizator wyszukuje dane osobowe w tekstach i plikach (imiona i nazwiska, PES
 dokumentów, rachunków, telefonów, adresy e-mail, adresy) i przygotowuje wersję zanonimizowaną, np. do
 publikacji w BIP albo do udostępnienia informacji publicznej.
 
-Aplikacja działa w pełni na Twoim komputerze albo na serwerze w sieci lokalnej. Nie łączy się z internetem
-i nie wysyła nigdzie dokumentów.
+Aplikacja działa w pełni na Twoim komputerze albo na serwerze w sieci lokalnej. Działa bez internetu
+i nie wysyła nigdzie dokumentów. Jedyne połączenie z internetem to sprawdzenie, czy jest nowsza wersja
+(tylko numer wersji, można je wyłączyć; rozdział 9).
 
 > **Ważne.** Automatyczne wykrywanie nie gwarantuje znalezienia wszystkich danych. Zawsze przejrzyj
 > wykrycia przed eksportem i przeczytaj wynik przed publikacją.
@@ -138,6 +139,23 @@ aplikacja nie zapisuje, więc przechowuj go bezpiecznie poza aplikacją.
 
 Każda operacja jest zapisywana w dzienniku: kto, kiedy, nazwa pliku, rodzaj operacji i liczby wykrytych
 danych wg rodzaju. Dziennik nigdy nie zawiera treści dokumentów ani wykrytych wartości.
+
+### Aktualizacje (administrator)
+
+Przy starcie aplikacja sprawdza w tle, czy na GitHubie jest nowsza wersja (wysyła tylko zapytanie
+o numer wersji, bez dokumentów i danych; bez internetu nic się nie dzieje). Jeśli jest, pojawia się
+komunikat „Dostępna aktualizacja X.Y.Z” z listą zmian:
+
+1. Kliknij „Pobierz i zainstaluj” (albo „Później”). Pasek pokazuje postęp pobierania; aplikacja
+   sprawdza sumę kontrolną instalatora i przy niezgodności przerywa aktualizację.
+2. Kliknij „Zainstaluj…”, przeczytaj instrukcję i kliknij „Zamknij aplikację i zainstaluj”.
+3. Windows pokaże ostrzeżenie SmartScreen „System Windows ochronił ten komputer” (instalator nie ma
+   jeszcze podpisu cyfrowego). Kliknij **„Więcej informacji”**, potem **„Uruchom mimo to”** i potwierdź
+   prośbę o uprawnienia administratora.
+4. Przejdź przez kreator. Ustawienia, profile, przypisy, dziennik i pliki robocze zostają bez zmian.
+
+Ręczne sprawdzenie i wyłączenie: Ustawienia → Aktualizacje („Sprawdź aktualizacje”, przełącznik
+„Sprawdzaj aktualizacje”). W trybie serwer komunikat widzą tylko administratorzy.
 
 ## 10. Najczęstsze pytania
 

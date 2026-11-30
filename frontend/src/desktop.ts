@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 interface DesktopApi {
   pick_files: () => Promise<string[]>;
   pick_folder: () => Promise<string | null>;
+  /** Zamyka aplikację i uruchamia pobrany, sprawdzony instalator (false: brak instalatora). */
+  install_update?: () => Promise<boolean>;
 }
 
 declare global {
@@ -22,6 +24,14 @@ export async function pickFiles(): Promise<string[]> {
 
 export async function pickFolder(): Promise<string | null> {
   return isDesktop() ? window.pywebview!.api.pick_folder() : null;
+}
+
+export function canInstallUpdate(): boolean {
+  return isDesktop() && typeof window.pywebview!.api.install_update === 'function';
+}
+
+export async function installUpdate(): Promise<boolean> {
+  return canInstallUpdate() ? window.pywebview!.api.install_update!() : false;
 }
 
 /** true, gdy interfejs działa w oknie aplikacji (pywebview zgłasza gotowość po załadowaniu). */

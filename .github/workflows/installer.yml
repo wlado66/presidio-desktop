@@ -10,8 +10,6 @@ on:
       - "uv.lock"
       - "desktop/**"
       - ".github/workflows/installer.yml"
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 jobs:
@@ -85,10 +83,35 @@ jobs:
             Get-Content "$env:RUNNER_TEMP\serwer.err" -Tail 40 -ErrorAction SilentlyContinue
           }
 
+      - name: Aktualizacja zachowuje dane i konfigurację
+        run: |
+          $app = "$env:ProgramFiles\Anonimizator"
+          $data = "$env:LOCALAPPDATA\Anonimizator"
+          # Dane użytkownika (baza z profilami, przypisami, ustawieniami i dziennikiem; pliki robocze).
+          New-Item -ItemType Directory -Force "$data\robocze\abc123" | Out-Null
+          [IO.File]::WriteAllBytes("$data\anonimizator.db", [Text.Encoding]::UTF8.GetBytes("baza testowa"))
+          Set-Content "$data\robocze\abc123\stan.json" '{"test": true}'
+          $before = Get-ChildItem $data -Recurse -File | ForEach-Object { "$($_.FullName)=$((Get-FileHash $_.FullName).Hash)" }
+          # Ręczna zmiana konfiguracji, która musi przetrwać aktualizację.
+          Add-Content "$app\anonimizator.env" "ANONIMIZATOR_RETENTION_HOURS=48"
+          $setup = Get-ChildItem installer/build/wynik -Filter *.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/UPDATECHECK=0", "/LOG=$env:RUNNER_TEMP\aktualizacja.log" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\aktualizacja.log" | Select-String "Aktualizacja:"
+          if ($p.ExitCode -ne 0) { throw "Aktualizacja zakończyła się kodem $($p.ExitCode)" }
+          $config = Get-Content "$app\anonimizator.env" -Raw
+          $config
+          if ($config -notmatch "ANONIMIZATOR_RETENTION_HOURS=48") { throw "Aktualizacja nadpisała konfigurację" }
+          if ($config -notmatch "ANONIMIZATOR_MODE=station") { throw "Brak trybu w konfiguracji" }
+          if ($config -notmatch "ANONIMIZATOR_UPDATE_CHECK=false") { throw "Brak /UPDATECHECK=0 w konfiguracji" }
+          $after = Get-ChildItem $data -Recurse -File | ForEach-Object { "$($_.FullName)=$((Get-FileHash $_.FullName).Hash)" }
+          if (Compare-Object $before $after) { throw "Aktualizacja zmieniła dane użytkownika" }
+
       - name: Cicha deinstalacja
         run: |
           $p = Start-Process "$env:ProgramFiles\Anonimizator\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Deinstalacja: kod $($p.ExitCode)" }
+          # Deinstalacja też nie usuwa danych użytkownika.
+          if (-not (Test-Path "$env:LOCALAPPDATA\Anonimizator\anonimizator.db")) { throw "Deinstalacja usunęła dane użytkownika" }
 
       - uses: actions/upload-artifact@v4
         with:

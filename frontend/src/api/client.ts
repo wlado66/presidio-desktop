@@ -486,3 +486,38 @@ export const auditApi = {
   },
   stats: (days = 30) => request<AuditStats>(`/api/audit/stats?days=${days}`),
 };
+
+// --- Aktualizacje (GitHub Releases), tylko administrator ----------------------------------
+export type UpdateState =
+  'disabled' | 'idle' | 'checking' | 'up_to_date' | 'available' | 'downloading' | 'ready' | 'error';
+
+export interface UpdateRelease {
+  version: string;
+  notes: string;
+  published_at: string | null;
+  page_url: string;
+  installer_name: string;
+  installer_size: number;
+}
+
+export interface UpdateStatus {
+  current_version: string;
+  enabled: boolean;
+  policy_disabled: boolean;
+  status: UpdateState;
+  release: UpdateRelease | null;
+  downloaded: number;
+  total: number;
+  error: string | null;
+  installer_path: string | null;
+  checked_at: string | null;
+  last_check_failed: boolean;
+}
+
+export const updatesApi = {
+  status: () => request<UpdateStatus>('/api/updates'),
+  check: () => request<UpdateStatus>('/api/updates/check', { method: 'POST' }),
+  download: () => request<UpdateStatus>('/api/updates/download', { method: 'POST' }),
+  setEnabled: (enabled: boolean) =>
+    request<UpdateStatus>('/api/updates/settings', json('PUT', { enabled })),
+};

@@ -8,6 +8,13 @@
 ;   ... /MODE=server /PORT=8443 /CERT=C:\certy\serwer.crt /KEY=C:\certy\serwer.key
 ;       /LDAPURL=ldaps://dc01.urzad.local /DOMAIN=urzad.local /BASEDN=DC=urzad,DC=local
 ;       /LDAPCA=C:\certy\ca.crt
+; Sprawdzanie aktualizacji (GitHub Releases) wyłączone przez administratora: /UPDATECHECK=0
+; (włączenie z powrotem: /UPDATECHECK=1; bez parametru: bez zmian, nowa instalacja = włączone).
+;
+; Aktualizacja (instalator uruchomiony na istniejącej instalacji): anonimizator.env zostaje
+; bez zmian (poza listą języków, ścieżką Tesseracta i ewentualnym /UPDATECHECK), strony trybu,
+; sieci, AD i konta awaryjnego są pomijane. Dane w %LOCALAPPDATA%\Anonimizator (stanowisko)
+; i %ProgramData%\Anonimizator (serwer) nie są nigdy usuwane. Pełna rekonfiguracja: /RECONFIGURE=1.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -99,6 +106,7 @@ pl.CompEn=Model języka angielskiego (spaCy en_core_web_lg)
 pl.CompOcr=OCR Tesseract (polski i angielski) – skany PDF i obrazy
 pl.RunApp=Uruchom Anonimizator
 pl.Finished=Serwer działa pod adresem https://%1:%2/ . Konfiguracja: %3
+pl.Upgrade=Aktualizacja istniejącej instalacji: konfiguracja i dane zostają bez zmian (%1).
 en.ModeTitle=Mode
 en.ModeDesc=How should the application run on this computer?
 en.ModeStation=Workstation – application window on this computer, no sign-in, fully offline
@@ -136,6 +144,7 @@ en.CompEn=English language model (spaCy en_core_web_lg)
 en.CompOcr=Tesseract OCR (Polish and English) – scanned PDFs and images
 en.RunApp=Start Anonimizator
 en.Finished=The server runs at https://%1:%2/ . Configuration: %3
+en.Upgrade=Upgrading the existing installation: configuration and data are kept (%1).
 
 [Types]
 Name: "full"; Description: "{code:FullTypeName}"
@@ -193,6 +202,8 @@ var
   ModePage: TInputOptionWizardPage;
   NetPage, AdPage, AdminPage: TInputQueryWizardPage;
   ServerMode: Boolean;
+  IsUpgrade: Boolean;
+  PrevDir: String;
 
 function FullTypeName(Param: String): String;
 begin
@@ -214,12 +225,81 @@ begin
   Result := not ServerMode;
 end;
 
+function ServerConfigPath: String;
+begin
+  Result := ExpandConstant('{commonappdata}\Anonimizator\anonimizator.env');
+end;
+
 function ConfigPath: String;
 begin
   if ServerMode then
-    Result := ExpandConstant('{commonappdata}\Anonimizator\anonimizator.env')
+    Result := ServerConfigPath
   else
     Result := ExpandConstant('{app}\anonimizator.env');
+end;
+
+{ Katalog poprzedniej instalacji (klucz deinstalatora Inno Setup dla tego AppId). }
+function PreviousAppDir: String;
+var
+  Key: String;
+begin
+  Result := '';
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E0D8C1B-2F4A-4C9B-9E7D-3A51B2C4D8F0}_is1';
+  if not RegQueryStringValue(HKLM64, Key, 'InstallLocation', Result) then
+    RegQueryStringValue(HKLM32, Key, 'InstallLocation', Result);
+  Result := RemoveBackslashUnlessRoot(Result);
+end;
+
+{ Wartość KLUCZ=... z pliku konfiguracji (bez cudzysłowów). }
+function ConfigValue(Path, Key: String): String;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  Result := '';
+  if LoadStringsFromFile(Path, Lines) then
+    for I := 0 to GetArrayLength(Lines) - 1 do
+      if Pos(Key + '=', Trim(Lines[I])) = 1 then
+      begin
+        Result := Trim(Copy(Trim(Lines[I]), Length(Key) + 2, MaxInt));
+        StringChangeEx(Result, '''', '', True);
+        StringChangeEx(Result, '"', '', True);
+      end;
+end;
+
+{ Istniejąca instalacja z konfiguracją: aktualizacja bez pytania o tryb, AD itd. }
+procedure DetectUpgrade;
+begin
+  IsUpgrade := False;
+  PrevDir := PreviousAppDir;
+  if ExpandConstant('{param:RECONFIGURE|0}') = '1' then
+    Exit;
+  if (PrevDir <> '') and FileExists(ServerConfigPath) and
+     FileExists(PrevDir + '\service\AnonimizatorService.xml') then
+  begin
+    IsUpgrade := True;
+    ServerMode := True;
+  end
+  else if (PrevDir <> '') and FileExists(PrevDir + '\anonimizator.env') then
+  begin
+    IsUpgrade := True;
+    ServerMode := False;
+  end;
+  Log(Format('Aktualizacja: %d, serwer: %d, poprzedni katalog: %s', [Ord(IsUpgrade), Ord(ServerMode), PrevDir]));
+end;
+
+{ /UPDATECHECK=0|1 -> wartość ANONIMIZATOR_UPDATE_CHECK, '' = bez zmian. }
+function UpdateCheckParam: String;
+var
+  V: String;
+begin
+  V := Lowercase(Trim(ExpandConstant('{param:UPDATECHECK|}')));
+  if (V = '0') or (V = 'false') or (V = 'nie') or (V = 'no') then
+    Result := 'false'
+  else if (V = '1') or (V = 'true') or (V = 'tak') or (V = 'yes') then
+    Result := 'true'
+  else
+    Result := '';
 end;
 
 procedure InitializeWizard;
@@ -231,13 +311,19 @@ begin
   ModePage.Add(CustomMessage('ModeStation'));
   ModePage.Add(CustomMessage('ModeServer'));
   Mode := Lowercase(ExpandConstant('{param:MODE|station}'));
-  ModePage.SelectedValueIndex := Ord(Mode = 'server');
+  DetectUpgrade;
+  if IsUpgrade then
+    ModePage.SelectedValueIndex := Ord(ServerMode)
+  else
+    ModePage.SelectedValueIndex := Ord(Mode = 'server');
 
   NetPage := CreateInputQueryPage(ModePage.ID, CustomMessage('NetTitle'), CustomMessage('NetDesc'), '');
   NetPage.Add(CustomMessage('NetPort'), False);
   NetPage.Add(CustomMessage('NetCert'), False);
   NetPage.Add(CustomMessage('NetKey'), False);
   NetPage.Values[0] := ExpandConstant('{param:PORT|8443}');
+  if IsUpgrade and ServerMode and (ConfigValue(ServerConfigPath, 'ANONIMIZATOR_PORT') <> '') then
+    NetPage.Values[0] := ConfigValue(ServerConfigPath, 'ANONIMIZATOR_PORT');
   NetPage.Values[1] := ExpandConstant('{param:CERT|}');
   NetPage.Values[2] := ExpandConstant('{param:KEY|}');
 
@@ -267,8 +353,12 @@ end;
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   ServerMode := ModePage.SelectedValueIndex = 1;
-  Result := (not ServerMode) and
-    ((PageID = NetPage.ID) or (PageID = AdPage.ID) or (PageID = AdminPage.ID));
+  if IsUpgrade then
+    Result := (PageID = ModePage.ID) or (PageID = NetPage.ID) or (PageID = AdPage.ID) or
+      (PageID = AdminPage.ID)
+  else
+    Result := (not ServerMode) and
+      ((PageID = NetPage.ID) or (PageID = AdPage.ID) or (PageID = AdminPage.ID));
 end;
 
 function RequireFile(Path: String): Boolean;
@@ -430,6 +520,43 @@ begin
         MsgBox(CustomMessage('ErrHash'), mbError, MB_OK);
     end;
   end;
+  if UpdateCheckParam <> '' then
+    AddConfigLine('ANONIMIZATOR_UPDATE_CHECK=' + UpdateCheckParam);
+  SaveStringsToUTF8File(ConfigPath, ConfigLines, False);
+end;
+
+{ Zamienia albo dopisuje KLUCZ=wartość w ConfigLines (pozostałe wiersze bez zmian). }
+procedure SetConfigLine(Key, Value: String);
+var
+  I: Integer;
+  Found: Boolean;
+begin
+  Found := False;
+  for I := 0 to GetArrayLength(ConfigLines) - 1 do
+    if Pos(Key + '=', Trim(ConfigLines[I])) = 1 then
+    begin
+      ConfigLines[I] := Key + '=' + Value;
+      Found := True;
+    end;
+  if not Found then
+    AddConfigLine(Key + '=' + Value);
+end;
+
+{ Aktualizacja: istniejąca konfiguracja zostaje; zmieniamy tylko wiersze zależne od
+  wybranych składników i (jeśli podano) /UPDATECHECK. }
+procedure UpdateConfig;
+begin
+  SetArrayLength(ConfigLines, 0);
+  if not LoadStringsFromFile(ConfigPath, ConfigLines) then
+  begin
+    WriteConfig;
+    Exit;
+  end;
+  SetConfigLine('ANONIMIZATOR_LANGUAGES', Languages);
+  if WizardIsComponentSelected('ocr') then
+    SetConfigLine('ANONIMIZATOR_TESSERACT_CMD', Quote(ExpandConstant('{app}\tesseract\tesseract.exe')));
+  if UpdateCheckParam <> '' then
+    SetConfigLine('ANONIMIZATOR_UPDATE_CHECK', UpdateCheckParam);
   SaveStringsToUTF8File(ConfigPath, ConfigLines, False);
 end;
 
@@ -471,9 +598,15 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  { Aktualizacja serwera: zatrzymaj usługę, zanim pliki aplikacji zostaną podmienione. }
+  if (CurStep = ssInstall) and IsUpgrade and ServerMode then
+    RunHidden(PrevDir + '\service\AnonimizatorService.exe', 'stop');
   if CurStep = ssPostInstall then
   begin
-    WriteConfig;
+    if IsUpgrade then
+      UpdateConfig
+    else
+      WriteConfig;
     if ServerMode then
       InstallService;
   end;
@@ -483,6 +616,8 @@ function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoType
   MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 begin
   Result := MemoDirInfo + NewLine + NewLine + MemoComponentsInfo + NewLine + NewLine;
+  if IsUpgrade then
+    Result := Result + FmtMessage(CustomMessage('Upgrade'), [ConfigPath]) + NewLine + NewLine;
   if ServerMode then
     Result := Result + CustomMessage('ModeServer') + NewLine + Space + 'https://' +
       GetComputerNameString + ':' + Trim(NetPage.Values[0]) + '/' + NewLine + Space +

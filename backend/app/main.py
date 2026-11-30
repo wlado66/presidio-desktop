@@ -10,7 +10,18 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from app import __version__
-from app.api import audit, auth, deanonymize, documents, notes, profiles, system, tables, text
+from app.api import (
+    audit,
+    auth,
+    deanonymize,
+    documents,
+    notes,
+    profiles,
+    system,
+    tables,
+    text,
+    updates,
+)
 from app.auth.middleware import auth_middleware
 from app.auth.service import LoginThrottle, purge_sessions
 from app.core.config import Mode, Settings, get_settings
@@ -20,6 +31,7 @@ from app.documents import ocr
 from app.engines.presidio_engine import PresidioEngines
 from app.jobs.queue import JobQueue
 from app.profiles.service import seed_builtin
+from app.updates.service import Updater
 from app.workspace.service import Workspace
 
 
@@ -50,6 +62,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.workspace.cleanup_expired()
         if settings.preload_engine:
             app.state.engines.start_background()
+        with app.state.db.sessionmaker() as session:
+            app.state.updater.user_enabled = updates.load_preference(session)
+        app.state.updater.check_in_background()  # w tle; offline: po cichu pominięte
         yield
         app.state.jobs.shutdown()
 
@@ -67,6 +82,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.db = Database(settings.database_url)
     app.state.workspace = Workspace(settings.workspace_dir, settings.retention_hours)
     app.state.jobs = JobQueue(app.state.db.sessionmaker)
+    app.state.updater = Updater(
+        repo=settings.update_repo,
+        api_url=settings.update_api_url,
+        current_version=__version__,
+        download_dir=settings.updates_dir,
+        policy_enabled=settings.update_check,
+    )
     app.state.login_throttle = LoginThrottle(
         settings.max_failed_logins, settings.failed_login_window_minutes
     )
@@ -80,6 +102,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notes.router)
     app.include_router(tables.router)
     app.include_router(deanonymize.router)
+    app.include_router(updates.router)
 
     if settings.frontend_dist.is_dir():
         app.mount("/", SpaStaticFiles(directory=settings.frontend_dist, html=True), name="frontend")
