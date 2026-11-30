@@ -18,6 +18,7 @@ import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth';
 import { EngineStatusBadge } from './components/EngineStatusBadge';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
+import { StartupError } from './components/StartupError';
 import { UpdateNotice } from './components/UpdateNotice';
 import { AuditPage } from './pages/AuditPage';
 import { BatchPage } from './pages/BatchPage';
@@ -102,11 +103,12 @@ function Shell() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const { me, can, logout } = useAuth();
+  const { me, can, logout, retry } = useAuth();
 
   if (me === null) return <Spinner style={{ marginTop: 80 }} label={t('login.checking')} />;
-  if (me !== 'offline' && me.mode === 'server' && !me.authenticated) return <LoginPage />;
-  const server = me !== 'offline' && me.mode === 'server';
+  if (me === 'offline') return <StartupError onRetry={retry} />;
+  if (me.mode === 'server' && !me.authenticated) return <LoginPage />;
+  const server = me.mode === 'server';
   const routes = ROUTES.filter((r) => r.path !== '/audyt' || can('admin'));
 
   return (

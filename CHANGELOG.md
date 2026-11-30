@@ -3,6 +3,17 @@
 Format: każda wersja ma sekcję `## [X.Y.Z] - RRRR-MM-DD`. Treść sekcji staje się opisem wydania
 w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
 
+## [1.0.1] - 2026-11-30
+
+Poprawka błędu.
+
+- Naprawiono zawieszanie się aplikacji na ekranie „Sprawdzanie sesji…” zaraz po uruchomieniu
+  (okno „Nie odpowiada”).
+- Jeśli usługa aplikacji nie odpowie w ciągu 20 sekund, zamiast niekończącego się oczekiwania
+  pojawia się komunikat z instrukcją i przyciskiem „Spróbuj ponownie”.
+- Aplikacja zapisuje dziennik techniczny do pliku `%LOCALAPPDATA%\Anonimizator\logi\anonimizator.log`
+  (bez treści dokumentów i wykrytych danych), żeby łatwiej było zdiagnozować problemy.
+
 ## [1.0.0] - 2026-11-30
 
 Pierwsze wydanie publiczne.

@@ -167,3 +167,7 @@ Ręczne sprawdzenie i wyłączenie: Ustawienia → Aktualizacje („Sprawdź akt
   fragmenty ręcznie.
 - **„Silnik nieuruchomiony”.** Poczekaj na załadowanie modeli. Jeśli komunikat nie znika, zgłoś to
   administratorowi.
+- **Aplikacja nie odpowiada przy starcie.** Kliknij „Spróbuj ponownie”, a jeśli to nie pomoże,
+  zamknij okno i uruchom program jeszcze raz. Gdy problem się powtarza, wyślij administratorowi plik
+  dziennika `%LOCALAPPDATA%\Anonimizator\logi\anonimizator.log` (wklej tę ścieżkę w pasek adresu
+  Eksploratora plików). Dziennik nie zawiera treści dokumentów ani wykrytych danych.

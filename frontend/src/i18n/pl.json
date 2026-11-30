@@ -386,5 +386,15 @@
     "policy_disabled": "Sprawdzanie aktualizacji wyłączył administrator w konfiguracji instalacji.",
     "privacy": "Przy starcie aplikacja pyta GitHub (wlado66/presidio-desktop) tylko o numer najnowszej wersji. Nie wysyła żadnych dokumentów ani danych. Bez internetu sprawdzenie jest po cichu pomijane.",
     "check_now": "Sprawdź aktualizacje"
+  },
+  "startup": {
+    "title": "Aplikacja nie odpowiada",
+    "body": "Nie udało się połączyć z usługą aplikacji. Twoje pliki są bezpieczne: oryginały nie zostały zmienione.",
+    "steps_title": "Co zrobić:",
+    "step_retry": "Kliknij „Spróbuj ponownie”.",
+    "step_restart": "Jeśli to nie pomoże, zamknij okno i uruchom Anonimizator jeszcze raz (w razie potrzeby uruchom ponownie komputer).",
+    "step_report": "Jeśli problem się powtarza, wyślij administratorowi (lub osobie, która pomaga Ci z programem) plik dziennika:",
+    "log_path": "%LOCALAPPDATA%\\Anonimizator\\logi\\anonimizator.log",
+    "retry": "Spróbuj ponownie"
   }
 }
