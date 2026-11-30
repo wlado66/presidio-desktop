@@ -9,7 +9,7 @@ from spacy.language import Language
 from spacy.tokens import Doc
 
 from app.core.offline import enforce_offline
-from app.recognizers.pl import polish_recognizers
+from app.recognizers.pl import register_polish
 
 enforce_offline()
 # Testy nigdy nie pytają GitHuba o aktualizacje (testy aktualizacji podają atrapę sieci).
@@ -76,8 +76,7 @@ def build_test_analyzer() -> AnalyzerEngine:
     nlp_engine = BlankSpacyNlpEngine()
     nlp_engine.load()
     analyzer = AnalyzerEngine(nlp_engine=nlp_engine, supported_languages=["pl", "en"])
-    for recognizer in polish_recognizers():
-        analyzer.registry.add_recognizer(recognizer)
+    register_polish(analyzer)
     return analyzer
 
 

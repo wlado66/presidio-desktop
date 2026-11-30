@@ -1,0 +1,29 @@
+PRZYKŁADY DO TESTÓW ROZPOZNAWACZY (wszystkie dane są fikcyjne, sumy kontrolne celowo
+niepoprawne tam, gdzie zaznaczono). Plik można wczytać w aplikacji na ekranie Dokumenty.
+
+Notatka służbowa nr DE-BE-2019-4412 z dnia 12.03.2024 r.
+
+Wnioskodawca: Jan Kowalski, numer paszportu EE 4512908, dowód osobisty CZA 984512.
+PESEL: 85010112346 (błędna suma kontrolna – wykrycie niepewne).
+PESEL poprawny: 44051401359.
+
+Kontakt przez komunikatory: Skype live:.cid.8a3f1e2b9c4d, skype: jan.kowalski_77,
+Telegram: @jkowalski_test.
+
+Płatność kartą płatniczą 4532 8910 4421 9018, ważna do 09/27, CVV: 123.
+
+Lekarz prowadzący: lek. Anna Nowak, PWZ 1234567. Pacjent posiada legitymację nr ZZ-8812.
+Wpis do księgi głównej SOR nr 2024/01234. Identyfikator biometryczny BIO-PL-99412.
+Rozpoznanie: J45.0 astma oskrzelowa, choruje na cukrzycę. Przyjmuje Metformin 500 mg.
+Grupa krwi: A Rh+. Wzrost 182 cm, waga 85 kg.
+
+Wyznanie: rzymskokatolickie. Jest członkiem NSZZ „Solidarność” oraz członkiem partii
+Nowa Lewica. Osoba homoseksualna.
+
+Dane techniczne: numer seryjny laptopa SN-4X7Q9-2231, PHPSESSID=8f3a9c1d2e4b5a6f7c8d9e0f,
+GA_ID: GA1.2.1234567890.1700000000, login AD: CORP\k.kowalska-nowak.
+Klucz SSH: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGq3j5d8kLmN0pQr7sT9uVwXyZ1a2b3c4d5e6f7g8h9 jan@laptop
+Odcisk klucza: SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8.
+Współrzędne GPS miejsca zdarzenia: 52.229676, 21.012229 (52°13'47"N 21°00'42"E).
+
+Pracodawca: Example S.A., kierownik dr n. med. Jan Kowalski.

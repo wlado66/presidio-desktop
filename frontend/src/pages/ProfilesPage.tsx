@@ -24,11 +24,11 @@ import {
   DeleteRegular,
   SaveRegular,
 } from '@fluentui/react-icons';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, emptyProfile, type Profile, type ProfileData } from '../api/client';
 import { OperatorEditor } from '../components/OperatorEditor';
-import { entityLabel } from '../entities';
+import { SPECIAL_CATEGORY_ENTITIES, entityLabel } from '../entities';
 import { useEntities, useProfiles } from '../hooks';
 
 const useStyles = makeStyles({
@@ -88,7 +88,12 @@ export function ProfilesPage() {
     null,
   );
   const fileRef = useRef<HTMLInputElement>(null);
-  const entities = useEntities(draft?.language ?? 'pl');
+  const allEntities = useEntities(draft?.language ?? 'pl');
+  // Typy z art. 9 RODO są osobną grupą (przełącznik „Dane szczególnej kategorii”).
+  const entities = useMemo(
+    () => allEntities.filter((e) => !SPECIAL_CATEGORY_ENTITIES.includes(e)),
+    [allEntities],
+  );
 
   const current = typeof selectedId === 'number' ? profiles.find((p) => p.id === selectedId) : null;
   const readOnly = current?.builtin ?? false;
@@ -171,7 +176,7 @@ export function ProfilesPage() {
       entities: checked ? [...new Set([...base, entity])] : base.filter((e) => e !== entity),
     });
   };
-  const ruleEntities = entities.filter((e) => !(draft?.operators && e in draft.operators));
+  const ruleEntities = allEntities.filter((e) => !(draft?.operators && e in draft.operators));
 
   return (
     <section style={{ display: 'grid', gap: 16 }}>
@@ -314,6 +319,14 @@ export function ProfilesPage() {
                 ))}
               </div>
             )}
+            <Field hint={t('profiles.special_categories_hint')}>
+              <Switch
+                disabled={readOnly}
+                label={t('profiles.special_categories')}
+                checked={draft.special_categories ?? true}
+                onChange={(_, d) => update({ special_categories: Boolean(d.checked) })}
+              />
+            </Field>
 
             <Subtitle2>{t('profiles.default_operator')}</Subtitle2>
             <OperatorEditor

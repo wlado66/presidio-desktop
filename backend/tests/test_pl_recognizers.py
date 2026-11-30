@@ -78,12 +78,30 @@ def test_detected_in_context(analyzer: AnalyzerEngine, text: str, entity: str) -
     ("text", "entity"),
     [
         ("NIP firmy: 123-456-32-19", "PL_NIP"),
-        ("Dowód osobisty nr ABA300001", "PL_ID_CARD"),
         ("rachunek 61 1090 1014 0000 0712 1981 2875", "PL_NRB"),
     ],
 )
 def test_wrong_checksum_not_detected(analyzer: AnalyzerEngine, text: str, entity: str) -> None:
     assert entity not in _types(analyzer, text, threshold=0.0)
+
+
+@pytest.mark.parametrize(
+    ("valid", "invalid", "entity"),
+    [
+        (f"Dowód osobisty nr {VALID_ID_CARD}", "Dowód osobisty nr ABA300001", "PL_ID_CARD"),
+        ("PESEL 44051401359", "PESEL 44051401358", "PL_PESEL"),
+    ],
+)
+def test_wrong_checksum_is_uncertain(
+    analyzer: AnalyzerEngine, valid: str, invalid: str, entity: str
+) -> None:
+    """Dowód, paszport, PESEL, karta: błędna suma daje wykrycie niepewne (niższy wynik)."""
+
+    def score(text: str) -> float:
+        found = analyzer.analyze(text, language="pl", score_threshold=0.0)
+        return max((r.score for r in found if r.entity_type == entity), default=0.0)
+
+    assert 0.35 <= score(invalid) < score(valid)
 
 
 def test_context_raises_score(analyzer: AnalyzerEngine) -> None:

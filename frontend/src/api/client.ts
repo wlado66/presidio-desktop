@@ -26,6 +26,8 @@ export interface ProfileData {
   description: string;
   language: 'pl' | 'en';
   entities: string[] | null;
+  /** Dane szczególnej kategorii (art. 9 RODO) jako osobna grupa; brak = włączona. */
+  special_categories?: boolean;
   score_threshold: number;
   default_operator: OperatorConfig;
   operators: Record<string, OperatorConfig>;
@@ -162,6 +164,7 @@ export function emptyProfile(name: string): ProfileData {
     description: '',
     language: 'pl',
     entities: null,
+    special_categories: true,
     score_threshold: 0.35,
     default_operator: { type: 'replace', params: {} },
     operators: {},
