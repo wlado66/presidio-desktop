@@ -134,6 +134,12 @@ export const api = {
   updateProfile: (id: number, data: ProfileData) =>
     request<Profile>(`/api/profiles/${id}`, json('PUT', data)),
   deleteProfile: (id: number) => request<void>(`/api/profiles/${id}`, { method: 'DELETE' }),
+  /** „Dodaj do profilu” z menu podręcznego: allow = ignoruj, deny = zawsze anonimizuj. */
+  addPhrase: (id: number, list: 'allow' | 'deny', phrase: string) =>
+    request<Profile>(`/api/profiles/${id}/phrases`, json('POST', { list, phrase })),
+  /** Dziennik ręcznych zmian na ekranie Tekst (bez treści, tylko typy). */
+  logManual: (action: ManualAction, entityTypes: string[]) =>
+    request<void>('/api/text/manual', json('POST', { action, entity_types: entityTypes })),
   exportProfile: (id: number) => request<string>(`/api/profiles/${id}/export`),
   importProfile: (yaml: string) =>
     request<Profile>('/api/profiles/import', {
@@ -222,8 +228,53 @@ export interface SegmentState {
   detections: Detection[];
 }
 
+/** Ręcznie zaznaczony prostokąt do zaczernienia (PDF, obrazy); współrzędne 0–1 strony. */
+export interface Region {
+  page: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  entity_type?: string;
+}
+
+/** Rodzaj ręcznej zmiany w przeglądzie (dziennik: kto, co, kiedy – bez wartości). */
+export type ManualAction =
+  | 'add'
+  | 'add_all'
+  | 'remove'
+  | 'remove_all'
+  | 'change_type'
+  | 'resize'
+  | 'include'
+  | 'exclude'
+  | 'add_area'
+  | 'remove_area'
+  | 'undo'
+  | 'redo'
+  | 'profile_phrase';
+
+export interface ManualChange {
+  at: string;
+  user: string;
+  action: ManualAction;
+  counts: Record<string, number>;
+}
+
 export interface WorkItem extends Omit<WorkItemSummary, 'detections' | 'expires_at'> {
   segments: SegmentState[];
+  regions?: Region[];
+  manual_log?: ManualChange[];
+}
+
+/** Strona PDF lub klatka obrazu: słowa z ramkami (ułamki strony) do podglądu wykryć. */
+export interface PageInfo {
+  index: number;
+  label: string;
+  width: number;
+  height: number;
+  segment_id: string | null;
+  words: { start: number; end: number; box: [number, number, number, number] }[];
 }
 
 export interface Job {
@@ -313,6 +364,18 @@ export const documentsApi = {
       json('PUT', { segment_id: segmentId, detections }),
     ),
   /** Zaznacza/odznacza naraz wszystkie wykrycia (opcjonalnie tylko podanych typów). */
+  review: (
+    id: string,
+    action: ManualAction,
+    segments: { segment_id: string; detections: Detection[] }[],
+    regions?: Region[] | null,
+  ) =>
+    request<WorkItem>(
+      `/api/documents/${id}/review`,
+      json('PUT', { action, segments, regions: regions ?? null }),
+    ),
+  pages: (id: string) => request<PageInfo[]>(`/api/documents/${id}/pages`),
+  pageImageUrl: (id: string, index: number) => `/api/documents/${id}/pages/${index}/image`,
   setSelection: (id: string, included: boolean, entityTypes: string[] | null = null) =>
     request<WorkItem>(
       `/api/documents/${id}/selection`,
@@ -389,10 +452,18 @@ export interface ColumnRule {
   operator: OperatorConfig;
 }
 
+/** Fragment zaznaczony ręcznie w podglądzie tabeli, anonimizowany w każdej komórce. */
+export interface PhraseRule {
+  text: string;
+  entity: string;
+  operator?: OperatorConfig;
+}
+
 export interface TablesState {
   profile_id: number | null;
   tables: TableInfo[];
   rules: ColumnRule[];
+  phrases?: PhraseRule[];
 }
 
 export interface TablesView {
@@ -409,20 +480,28 @@ export const tablesApi = {
     request<Job>(`/api/tables/${id}/analyze`, json('POST', { profile_id: profileId })),
   saveRules: (id: string, rules: ColumnRule[]) =>
     request<TablesView>(`/api/tables/${id}/rules`, json('PUT', { rules })),
-  preview: (id: string, rules: ColumnRule[], encryptionKey?: string) =>
+  savePhrases: (id: string, action: ManualAction, phrases: PhraseRule[]) =>
+    request<TablesView>(`/api/tables/${id}/phrases`, json('PUT', { action, phrases })),
+  preview: (id: string, rules: ColumnRule[], encryptionKey?: string, phrases: PhraseRule[] = []) =>
     request<{ tables: { index: number; rows: string[][] }[] }>(
       `/api/tables/${id}/preview`,
-      json('POST', { rules, encryption_key: encryptionKey || null }),
+      json('POST', { rules, phrases, encryption_key: encryptionKey || null }),
     ),
   export: (
     id: string,
     rules: ColumnRule[],
-    opts: { encryptionKey?: string; targetDir?: string; note?: NoteOptions | null },
+    opts: {
+      encryptionKey?: string;
+      targetDir?: string;
+      note?: NoteOptions | null;
+      phrases?: PhraseRule[];
+    },
   ) =>
     request<{ export: ExportInfo; download_url: string }>(
       `/api/tables/${id}/export`,
       json('POST', {
         rules,
+        phrases: opts.phrases ?? null,
         encryption_key: opts.encryptionKey || null,
         target_dir: opts.targetDir ?? null,
         note: opts.note ?? null,

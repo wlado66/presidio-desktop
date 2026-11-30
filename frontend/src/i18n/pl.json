@@ -80,7 +80,10 @@
     "RELIGION": "Wyznanie (art. 9 RODO)",
     "TRADE_UNION": "Związek zawodowy (art. 9 RODO)",
     "POLITICAL_OPINION": "Poglądy polityczne (art. 9 RODO)",
-    "SEXUAL_ORIENTATION": "Orientacja seksualna (art. 9 RODO)"
+    "SEXUAL_ORIENTATION": "Orientacja seksualna (art. 9 RODO)",
+    "ADDRESS": "Adres",
+    "OTHER": "Inne",
+    "MANUAL_AREA": "Obszar zaznaczony ręcznie"
   },
   "operator": {
     "replace": "Zamiana na etykietę",
@@ -149,7 +152,46 @@
     "selected_count": "Zaznaczone do anonimizacji: {{selected}} z {{total}}",
     "excluded": "odznaczone – nie będzie anonimizowane",
     "manual_hint": "Brakuje czegoś? Zaznacz myszą fragment w podglądzie poniżej i wybierz typ danych.",
-    "export_only_selected": "Eksport obejmie tylko zaznaczone wykrycia i ręczne dodatki."
+    "export_only_selected": "Eksport obejmie tylko zaznaczone wykrycia i ręczne dodatki.",
+    "undo": "Cofnij",
+    "redo": "Ponów",
+    "undo_hint": "Cofnij ręczną zmianę (Ctrl+Z)",
+    "redo_hint": "Ponów (Ctrl+Y)",
+    "manual_hint2": "Zaznacz fragment myszą i kliknij prawym przyciskiem (albo Shift+F10), żeby go oznaczyć. Kliknij podświetlenie, żeby je usunąć, zmienić typ lub zakres. Ctrl+Z cofa, Ctrl+Y ponawia.",
+    "profile_added_allow": "Dodano „{{phrase}}” do listy ignorowanych w profilu „{{profile}}”. Zadziała przy następnej analizie.",
+    "profile_added_deny": "Dodano „{{phrase}}” do listy zawsze anonimizowanych w profilu „{{profile}}”. Zadziała przy następnej analizie.",
+    "profile_builtin": "Profil „{{profile}}” jest wbudowany. Utwórz jego kopię w Profilach, żeby dodawać frazy.",
+    "menu": {
+      "hint": "Podgląd z wykryciami: zaznacz fragment i otwórz menu (prawy przycisk lub Shift+F10)",
+      "anonymize_as": "Anonimizuj jako…",
+      "anonymize_all_as": "Anonimizuj wszystkie wystąpienia jako…",
+      "more_types": "Więcej typów…",
+      "remove": "Usuń wykrycie",
+      "change_type": "Zmień typ",
+      "resize": "Popraw zakres",
+      "to_words": "Rozszerz do granic słów",
+      "extend_left": "Rozszerz o słowo w lewo",
+      "extend_right": "Rozszerz o słowo w prawo",
+      "shrink_left": "Skróć o pierwsze słowo",
+      "shrink_right": "Skróć o ostatnie słowo",
+      "apply_all": "Zastosuj do wszystkich wystąpień",
+      "remove_all": "Usuń wszystkie takie same w dokumencie",
+      "profile": "Dodaj do profilu",
+      "profile_deny": "Zawsze anonimizuj tę frazę",
+      "profile_allow": "Zawsze ignoruj tę frazę"
+    },
+    "pages": {
+      "title": "Strony: zaczernianie obszarów",
+      "hint": "Przeciągnij myszą po stronie, żeby zaznaczyć prostokąt do zaczernienia (np. podpis, pieczątka, zdjęcie). Kliknij ramkę, żeby ją usunąć.",
+      "page": "Strona {{n}} z {{total}}",
+      "prev": "Poprzednia strona",
+      "next": "Następna strona",
+      "remove_area": "Usuń zaznaczony obszar",
+      "remove_detection": "Usuń ramkę (nie zaczerniaj tego wykrycia)",
+      "areas": "Obszary ręczne: {{count}}",
+      "loading": "Wczytywanie podglądu strony…",
+      "image_alt": "Podgląd strony {{n}}"
+    }
   },
   "profiles": {
     "list": "Profile",
@@ -301,7 +343,11 @@
     "show_after": "Pokaż podgląd po",
     "show_before": "Pokaż podgląd przed",
     "export": "Eksportuj zanonimizowaną tabelę",
-    "public_header": "dane jawne (wg nagłówka)"
+    "public_header": "dane jawne (wg nagłówka)",
+    "phrases": "Fragmenty oznaczone ręcznie",
+    "phrases_hint": "Zaznacz tekst w podglądzie i kliknij prawym przyciskiem, żeby anonimizować go we wszystkich komórkach.",
+    "phrase_remove": "Usuń fragment „{{text}}”",
+    "phrases_none": "Brak fragmentów oznaczonych ręcznie."
   },
   "deanonymize": {
     "intro": "Wklej tekst zanonimizowany operatorem „Szyfrowanie (odwracalne)” i podaj klucz użyty przy anonimizacji. Aplikacja odszyfruje tylko wartości zaszyfrowane tym kluczem.",
@@ -354,7 +400,20 @@
     "op_batch": "Przetwarzanie wsadowe",
     "op_analyze_table": "Analiza tabeli",
     "op_export_table": "Eksport tabeli",
-    "op_deanonymize": "Deanonimizacja"
+    "op_deanonymize": "Deanonimizacja",
+    "op_manual_add": "Ręczne dodanie",
+    "op_manual_add_all": "Ręczne dodanie (wszystkie wystąpienia)",
+    "op_manual_remove": "Ręczne usunięcie",
+    "op_manual_remove_all": "Ręczne usunięcie (wszystkie takie same)",
+    "op_manual_change_type": "Zmiana typu",
+    "op_manual_resize": "Zmiana zakresu",
+    "op_manual_include": "Zaznaczenie wykryć",
+    "op_manual_exclude": "Odznaczenie wykryć",
+    "op_manual_add_area": "Dodanie obszaru",
+    "op_manual_remove_area": "Usunięcie obszaru",
+    "op_manual_undo": "Cofnięcie zmiany",
+    "op_manual_redo": "Ponowienie zmiany",
+    "op_manual_profile_phrase": "Fraza dodana do profilu"
   },
   "help": {
     "warning": "Automatyczne wykrywanie nie gwarantuje znalezienia wszystkich danych. Zawsze przejrzyj wykrycia przed eksportem i przeczytaj wynik przed publikacją.",

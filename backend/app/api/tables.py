@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from app.api.documents import (
     EnginesDep,
@@ -27,9 +27,9 @@ from app.audit import service as audit
 from app.documents.footnote import NoteOptions
 from app.jobs.queue import JobOut
 from app.tables import service
-from app.tables.models import PREVIEW_ROWS, ColumnRule, TablesState
+from app.tables.models import PREVIEW_ROWS, ColumnRule, PhraseRule, TablesState
 from app.tables.service import TableError
-from app.workspace.models import WorkItem
+from app.workspace.models import ManualAction, ManualChange, WorkItem
 from app.workspace.service import Workspace, WorkspaceError
 
 router = APIRouter(prefix="/api/tables", tags=["tables"])
@@ -45,7 +45,15 @@ class RulesRequest(BaseModel):
 
 class PreviewRequest(BaseModel):
     rules: list[ColumnRule]
+    phrases: list[PhraseRule] = []
     encryption_key: str | None = None
+
+
+class PhrasesRequest(BaseModel):
+    """Ręczne frazy z podglądu tabeli (pełna lista po zmianie) i rodzaj zmiany do dziennika."""
+
+    action: ManualAction
+    phrases: list[PhraseRule]
 
 
 class TablePreview(BaseModel):
@@ -58,7 +66,8 @@ class PreviewResponse(BaseModel):
 
 
 class TablesExportRequest(BaseModel):
-    rules: list[ColumnRule] = Field(min_length=1)
+    rules: list[ColumnRule] = []
+    phrases: list[PhraseRule] | None = None  # None = frazy zapisane w pliku roboczym
     encryption_key: str | None = None
     target_dir: str | None = None
     note: NoteOptions | None = None
@@ -148,6 +157,31 @@ def save_rules(item_id: str, req: RulesRequest, request: Request, owner: OwnerDe
     return TablesView(item_id=item.id, filename=item.filename, state=item.tables)
 
 
+@router.put("/{item_id}/phrases", response_model=TablesView)
+def save_phrases(
+    item_id: str, req: PhrasesRequest, request: Request, owner: OwnerDep
+) -> TablesView:
+    """Zapis ręcznych fraz w pliku roboczym + wpis w dzienniku (typy i liczby, bez treści)."""
+    ws = _ws(request)
+    try:
+        with ws.lock(item_id):
+            item = _table_item(ws, item_id, owner)
+            if item.tables is None:
+                raise WorkspaceError("Najpierw wykryj kolumny z danymi osobowymi.", 409)
+            before = {(p.text, p.entity) for p in item.tables.phrases}
+            after = {(p.text, p.entity) for p in req.phrases}
+            counts = audit.count_types(entity for _, entity in before ^ after)
+            item.tables.phrases = req.phrases
+            item.manual_log.append(ManualChange(user=owner, action=req.action, counts=counts))
+            ws.save(item)
+    except (WorkspaceError, TableError) as exc:
+        raise _http(exc) from exc
+    audit.record(
+        request.app.state.db.sessionmaker, owner, f"manual_{req.action}", item.filename, counts
+    )
+    return TablesView(item_id=item.id, filename=item.filename, state=item.tables)
+
+
 @router.post("/{item_id}/preview", response_model=PreviewResponse)
 def preview(
     item_id: str, req: PreviewRequest, request: Request, owner: OwnerDep
@@ -161,7 +195,9 @@ def preview(
             tables=[
                 TablePreview(
                     index=t.index,
-                    rows=service.anonymize_rows(t, req.rules, req.encryption_key, PREVIEW_ROWS),
+                    rows=service.anonymize_rows(
+                        t, req.rules, req.encryption_key, PREVIEW_ROWS, req.phrases
+                    ),
                 )
                 for t in tables
             ]
@@ -180,10 +216,17 @@ def export_tables(
     note = _note(req.note)
     try:
         item = _table_item(ws, item_id, owner)
+        phrases = req.phrases
+        if phrases is None:
+            phrases = item.tables.phrases if item.tables else []
+        if not req.rules and not [p for p in phrases if p.operator.type != "keep"]:
+            raise TableError(
+                "Wybierz co najmniej jedną kolumnę albo fragment do anonimizacji.", 422
+            )
         _, info, _ = ws.export_with(
             item_id,
             owner,
-            lambda src, dst: service.write_tables(src, dst, req.rules, req.encryption_key),
+            lambda src, dst: service.write_tables(src, dst, req.rules, req.encryption_key, phrases),
             Path(req.target_dir) if req.target_dir else None,
             note,
         )
@@ -195,6 +238,9 @@ def export_tables(
             table = next((t for t in item.tables.tables if t.index == rule.table), None)
             filled = table.columns[rule.column].filled if table else 0
             counts[rule.entity] = counts.get(rule.entity, 0) + filled
+    for phrase in phrases:  # ręczne frazy (liczba reguł, nie wystąpień)
+        if phrase.operator.type != "keep":
+            counts[phrase.entity] = counts.get(phrase.entity, 0) + 1
     audit.record(request.app.state.db.sessionmaker, owner, "export_table", item.filename, counts)
     return ExportResponse(
         export=info, download_url=f"/api/documents/{item_id}/exports/{info.filename}"

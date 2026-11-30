@@ -46,7 +46,7 @@ function setup(overrides: Parameters<typeof mockApi>[0] = {}) {
     }),
     'GET /api/documents': () => [SUMMARY],
     'GET /api/documents/abc': () => ITEM,
-    'PUT /api/documents/abc/detections': () => SUMMARY,
+    'PUT /api/documents/abc/review': () => ITEM,
     'GET /api/preferences/note': () => ({
       udip: true,
       basis: 'privacy',
@@ -96,13 +96,15 @@ test('usunięcie wykrycia zapisuje przegląd, eksport pokazuje weryfikację', as
   fireEvent.click(await screen.findByRole('button', { name: 'Usuń wykrycie' }));
   await waitFor(() =>
     expect(
-      fetchMock.mock.calls.some(
-        ([u, i]) => String(u).endsWith('/detections') && i?.method === 'PUT',
-      ),
+      fetchMock.mock.calls.some(([u, i]) => String(u).endsWith('/review') && i?.method === 'PUT'),
     ).toBe(true),
   );
-  const put = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/detections'));
-  expect(JSON.parse(String(put![1]!.body)).detections).toEqual([]);
+  const put = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/review'));
+  expect(JSON.parse(String(put![1]!.body))).toEqual({
+    action: 'remove',
+    segments: [{ segment_id: 'document:1', detections: [] }],
+    regions: null,
+  });
 
   fireEvent.click(screen.getByRole('button', { name: 'Eksportuj zanonimizowany plik' }));
   expect(await screen.findByText(/Oryginał bez zmian/)).toBeInTheDocument();
@@ -132,73 +134,167 @@ test('checkbox wykrycia jest domyślnie zaznaczony i odznaczenie zapisuje przegl
   fireEvent.click(box);
   expect(box).not.toBeChecked();
   expect(screen.getByText('Zaznaczone do anonimizacji: 0 z 1')).toBeInTheDocument();
-  await waitFor(() => expect(lastBody(fetchMock, '/detections')).not.toBeNull());
-  expect(lastBody(fetchMock, '/detections')).toEqual({
-    segment_id: 'document:1',
-    detections: [{ entity_type: 'PL_PESEL', start: 14, end: 25, score: 1, excluded: true }],
+  await waitFor(() => expect(lastBody(fetchMock, '/review')).not.toBeNull());
+  expect(lastBody(fetchMock, '/review')).toEqual({
+    action: 'exclude',
+    segments: [
+      {
+        segment_id: 'document:1',
+        detections: [{ entity_type: 'PL_PESEL', start: 14, end: 25, score: 1, excluded: true }],
+      },
+    ],
+    regions: null,
   });
 
   fireEvent.click(box);
   expect(box).toBeChecked();
-  await waitFor(() =>
-    expect(lastBody(fetchMock, '/detections').detections[0].excluded).toBe(false),
-  );
+  await waitFor(() => expect(lastBody(fetchMock, '/review').action).toBe('include'));
+  expect(lastBody(fetchMock, '/review').segments[0].detections[0].excluded).toBe(false);
 });
 
 test('zaznacz i odznacz wszystkie, także z filtrem typu', async () => {
-  // PUT /selection zwraca stan pliku po zmianie
-  const fm = setup({
-    'PUT /api/documents/abc/selection': (_u, i) => {
-      const included = JSON.parse(String(i?.body)).included as boolean;
-      return {
-        ...ITEM,
-        segments: ITEM.segments.map((s) => ({
-          ...s,
-          detections: s.detections.map((d) => ({ ...d, excluded: !included })),
-        })),
-      };
-    },
-  });
+  const fm = setup();
   render(<DocumentsPage />);
   const box = await openItem();
 
   fireEvent.click(screen.getByRole('button', { name: 'Odznacz wszystkie' }));
   await waitFor(() => expect(box).not.toBeChecked());
-  expect(lastBody(fm, '/selection')).toEqual({ included: false, entity_types: null });
+  await waitFor(() => expect(lastBody(fm, '/review')?.action).toBe('exclude'));
 
   // filtr po typie: operacje dotyczą tylko wybranego typu
   fireEvent.click(screen.getByRole('combobox', { name: 'Typ danych' }));
   fireEvent.click(await screen.findByRole('option', { name: 'PESEL' }));
   fireEvent.click(screen.getByRole('button', { name: 'Zaznacz wszystkie' }));
   await waitFor(() => expect(box).toBeChecked());
-  expect(lastBody(fm, '/selection')).toEqual({ included: true, entity_types: ['PL_PESEL'] });
+  await waitFor(() => expect(lastBody(fm, '/review')?.action).toBe('include'));
 });
 
-test('ręczne oznaczenie fragmentu zaznaczonego w podglądzie', async () => {
+/** Zaznacza myszą fragment [start, end) pierwszego węzła tekstu w podglądzie. */
+function selectInPreview(start: number, end: number) {
+  const box = screen.getAllByLabelText(/Podgląd z wykryciami/)[0];
+  const range = document.createRange();
+  range.setStart(box.firstChild!, start);
+  range.setEnd(box.firstChild!, end);
+  window.getSelection()!.removeAllRanges();
+  window.getSelection()!.addRange(range);
+  return box;
+}
+
+test('menu podręczne: zaznaczony fragment „Anonimizuj jako… → Osoba”', async () => {
   const fetchMock = setup();
   render(<DocumentsPage />);
   await openItem();
-  const mark = document.querySelector('mark[data-entity="PL_PESEL"]')!;
-  const box = mark.parentElement!;
-  const textNode = box.firstChild!; // „Klient: PESEL ”
-  const range = document.createRange();
-  range.setStart(textNode, 0);
-  range.setEnd(textNode, 6);
-  window.getSelection()!.removeAllRanges();
-  window.getSelection()!.addRange(range);
-  fireEvent.mouseUp(box);
-
-  expect(await screen.findByText(/„Klient”/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Dodaj' }));
-  await waitFor(() => expect(lastBody(fetchMock, '/detections')).not.toBeNull());
-  expect(lastBody(fetchMock, '/detections').detections).toContainEqual({
-    entity_type: 'PERSON',
-    start: 0,
-    end: 6,
-    score: 1,
-    manual: true,
-  });
+  fireEvent.contextMenu(selectInPreview(0, 6), { clientX: 10, clientY: 10 });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Anonimizuj jako…' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Osoba' }));
+  await waitFor(() => expect(lastBody(fetchMock, '/review')).not.toBeNull());
+  const body = lastBody(fetchMock, '/review');
+  expect(body.action).toBe('add');
+  expect(body.segments[0].detections).toContainEqual(
+    expect.objectContaining({ entity_type: 'PERSON', start: 0, end: 6, manual: true }),
+  );
   expect(await screen.findByRole('checkbox', { name: 'Anonimizuj „Klient”' })).toBeChecked();
+  expect(screen.getByText('ręcznie')).toBeInTheDocument();
+});
+
+test(
+  'kliknięcie wykrycia: zmień typ, popraw zakres, cofnij i ponów (także Ctrl+Z/Ctrl+Y)',
+  { timeout: 20000 },
+  async () => {
+    const fetchMock = setup();
+    render(<DocumentsPage />);
+    await openItem();
+    const mark = () => document.querySelector('mark')!;
+
+    fireEvent.click(mark(), { clientX: 5, clientY: 5 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Zmień typ' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Inne' }));
+    await waitFor(() => expect(lastBody(fetchMock, '/review')?.action).toBe('change_type'));
+    expect(mark().dataset.entity).toBe('OTHER');
+
+    fireEvent.click(mark(), { clientX: 5, clientY: 5 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Popraw zakres' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Rozszerz o słowo w lewo' }));
+    await waitFor(() => expect(lastBody(fetchMock, '/review')?.action).toBe('resize'));
+    expect(mark().textContent).toBe('PESEL 44051401359');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cofnij' }));
+    await waitFor(() => expect(lastBody(fetchMock, '/review')?.action).toBe('undo'));
+    expect(mark().textContent).toBe('44051401359');
+    expect(lastBody(fetchMock, '/review').segments[0].detections[0]).toMatchObject({
+      entity_type: 'OTHER',
+      start: 14,
+    });
+
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    await waitFor(() => expect(mark().dataset.entity).toBe('PL_PESEL'));
+    fireEvent.keyDown(window, { key: 'y', ctrlKey: true });
+    await waitFor(() => expect(mark().dataset.entity).toBe('OTHER'));
+    expect(lastBody(fetchMock, '/review').action).toBe('redo');
+  },
+);
+
+test('usuń wszystkie takie same i dodaj frazę do profilu', async () => {
+  const fetchMock = setup({
+    'POST /api/profiles/2/phrases': (_u, i) => ({ id: 2, ...JSON.parse(String(i?.body)) }),
+    'GET /api/documents/abc': () => ({ ...ITEM, profile_id: 2 }),
+  });
+  render(<DocumentsPage />);
+  await openItem();
+  fireEvent.click(document.querySelector('mark')!, { clientX: 5, clientY: 5 });
+  fireEvent.click(
+    await screen.findByRole('menuitem', { name: 'Usuń wszystkie takie same w dokumencie' }),
+  );
+  await waitFor(() => expect(lastBody(fetchMock, '/review')?.action).toBe('remove_all'));
+  expect(document.querySelector('mark')).toBeNull();
+
+  fireEvent.click(screen.getByRole('switch', { name: 'Pokaż wszystkie fragmenty' }));
+  fireEvent.contextMenu(selectInPreview(0, 6), { clientX: 10, clientY: 10 });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Zawsze ignoruj tę frazę' }));
+  expect(await screen.findByText(/Dodano „Klient” do listy ignorowanych/)).toBeInTheDocument();
+  expect(lastBody(fetchMock, '/phrases', 'POST')).toEqual({ list: 'allow', phrase: 'Klient' });
+});
+
+test('PDF: przeciągnięcie na stronie dodaje prostokąt, kliknięcie ramki go usuwa', async () => {
+  const pdf = { ...ITEM, filename: 'skan.pdf', segments: [{ ...ITEM.segments[0], id: 'p0' }] };
+  const fetchMock = setup({
+    'GET /api/documents': () => [{ ...SUMMARY, filename: 'skan.pdf' }],
+    'GET /api/documents/abc': () => pdf,
+    'GET /api/documents/abc/pages': () => [
+      {
+        index: 0,
+        label: 'Strona 1',
+        width: 600,
+        height: 800,
+        segment_id: 'p0',
+        words: [{ start: 14, end: 25, box: [0.1, 0.1, 0.3, 0.12] }],
+      },
+    ],
+  });
+  render(<DocumentsPage />);
+  fireEvent.click(await screen.findByRole('button', { name: /skan\.pdf/ }));
+  const sheet = await screen.findByTestId('page-sheet');
+  expect(screen.getByRole('img', { name: 'Podgląd strony 1' })).toHaveAttribute(
+    'src',
+    '/api/documents/abc/pages/0/image',
+  );
+  // ramka wykrycia PESEL ze słów strony
+  expect(screen.getByRole('button', { name: /^PESEL: Usuń ramkę/ })).toBeInTheDocument();
+
+  sheet.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, width: 600, height: 800, right: 600, bottom: 800 }) as DOMRect;
+  fireEvent.pointerDown(sheet, { button: 0, clientX: 60, clientY: 400, pointerId: 1 });
+  fireEvent.pointerMove(sheet, { clientX: 300, clientY: 480, pointerId: 1 });
+  fireEvent.pointerUp(sheet, { clientX: 300, clientY: 480, pointerId: 1 });
+  await waitFor(() => expect(lastBody(fetchMock, '/review')?.action).toBe('add_area'));
+  expect(lastBody(fetchMock, '/review').regions).toEqual([
+    { page: 0, x0: 0.1, y0: 0.5, x1: 0.5, y1: 0.6 },
+  ]);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Usuń zaznaczony obszar' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Usuń zaznaczony obszar' }));
+  await waitFor(() => expect(lastBody(fetchMock, '/review')?.action).toBe('remove_area'));
+  expect(lastBody(fetchMock, '/review').regions).toEqual([]);
 });
 
 test('eksport wysyła przypis o wyłączeniu jawności i pokazuje uwagi do pliku', async () => {

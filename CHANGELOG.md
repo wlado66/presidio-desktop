@@ -5,6 +5,12 @@ w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
 
 ## [Nieopublikowane]
 
+- Ręczna korekta wykryć w podglądzie (Tekst, Dokumenty, Dane tabelaryczne): menu podręczne
+  „Anonimizuj jako…” (także wszystkie wystąpienia), usuwanie, zmiana typu i zakresu, „Usuń wszystkie
+  takie same”, „Dodaj do profilu” (zawsze anonimizuj / ignoruj).
+- Cofnij/Ponów (Ctrl+Z / Ctrl+Y) dla wszystkich ręcznych zmian.
+- PDF i obrazy: podgląd stron, zaznaczanie prostokątów do zaczernienia i usuwanie błędnych ramek.
+- Ręczne zmiany w dzienniku audytu (kto, co, kiedy, liczby wg typu – bez treści) i w pliku roboczym.
 - Nowe rozpoznawacze: loginy komunikatorów (Skype `live:`, Telegram…), numer karty ze spacjami,
   data ważności i CVV, numer PWZ, legitymacja, księga SOR, identyfikator biometryczny, numer seryjny
   urządzenia, identyfikator sesji/cookie, identyfikator Google Analytics, klucze i odciski SSH,

@@ -36,6 +36,10 @@ interface Props {
   onSelect: (index: number) => void;
   /** Zaznaczenie fragmentu myszą (pozycje znaków w text) – do ręcznego dodawania wykryć. */
   onSelectText?: (start: number, end: number) => void;
+  /** Menu podręczne zaznaczonego fragmentu (prawy przycisk, Shift+F10, klawisz menu). */
+  onSelectionMenu?: (start: number, end: number, x: number, y: number) => void;
+  /** Menu kliknięcia w wykrycie (lewy lub prawy przycisk, Enter). */
+  onDetectionMenu?: (index: number, x: number, y: number) => void;
   /** Bez minimalnej wysokości (krótkie fragmenty dokumentu). */
   compact?: boolean;
 }
@@ -61,6 +65,8 @@ export function HighlightedText({
   selected,
   onSelect,
   onSelectText,
+  onSelectionMenu,
+  onDetectionMenu,
   compact,
 }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
@@ -90,8 +96,26 @@ export function HighlightedText({
             d.excluded ? styles.excluded : ''
           }`}
           style={{ backgroundColor: entityColor(d.entity_type) }}
-          onClick={() => onSelect(index)}
-          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onSelect(index)}
+          onClick={(e) => {
+            onSelect(index);
+            onDetectionMenu?.(index, e.clientX, e.clientY);
+          }}
+          onContextMenu={(e) => {
+            if (!onDetectionMenu) return;
+            const offsets = boxRef.current ? selectionOffsets(boxRef.current) : null;
+            if (offsets && offsets[1] > offsets[0] && onSelectionMenu) return; // zaznaczenie
+            e.preventDefault();
+            e.stopPropagation();
+            onSelect(index);
+            onDetectionMenu(index, e.clientX, e.clientY);
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            onSelect(index);
+            const r = e.currentTarget.getBoundingClientRect();
+            onDetectionMenu?.(index, r.left, r.bottom);
+          }}
           data-entity={d.entity_type}
         >
           {text.slice(d.start, d.end)}
@@ -101,14 +125,37 @@ export function HighlightedText({
     pos = d.end;
   }
   if (pos < text.length) parts.push(text.slice(pos));
+  const openSelectionMenu = (x?: number, y?: number) => {
+    if (!onSelectionMenu || !boxRef.current) return false;
+    const offsets = selectionOffsets(boxRef.current);
+    if (!offsets || offsets[1] <= offsets[0]) return false;
+    if (x === undefined || y === undefined) {
+      const rect = window.getSelection()?.getRangeAt(0).getBoundingClientRect();
+      x = rect?.left ?? 0;
+      y = rect?.bottom ?? 0;
+    }
+    onSelectionMenu(offsets[0], offsets[1], x, y);
+    return true;
+  };
+
   return (
     <div
       ref={boxRef}
       className={compact ? `${styles.box} ${styles.compact}` : styles.box}
+      tabIndex={onSelectionMenu ? 0 : undefined}
+      aria-label={onSelectionMenu ? t('review.menu.hint') : undefined}
       onMouseUp={() => {
         if (!onSelectText || !boxRef.current) return;
         const offsets = selectionOffsets(boxRef.current);
         if (offsets && offsets[1] > offsets[0]) onSelectText(offsets[0], offsets[1]);
+      }}
+      onContextMenu={(e) => {
+        if (openSelectionMenu(e.clientX, e.clientY)) e.preventDefault();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+          if (openSelectionMenu()) e.preventDefault();
+        }
       }}
     >
       {parts}

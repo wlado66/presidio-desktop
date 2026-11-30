@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.tables.models import TablesState
 from app.text.service import Detection
@@ -20,6 +20,53 @@ class SegmentState(BaseModel):
     location: str
     text: str
     detections: list[Detection] = Field(default_factory=list)
+
+
+class Region(BaseModel):
+    """Prostokąt do zaczernienia zaznaczony ręcznie na stronie PDF lub obrazie.
+
+    Współrzędne jako ułamki szerokości i wysokości strony (0–1), niezależne od rozdzielczości
+    podglądu. Strona/klatka numerowana od 0.
+    """
+
+    page: int = Field(ge=0)
+    x0: float = Field(ge=0.0, le=1.0)
+    y0: float = Field(ge=0.0, le=1.0)
+    x1: float = Field(ge=0.0, le=1.0)
+    y1: float = Field(ge=0.0, le=1.0)
+    entity_type: str = Field(default="MANUAL_AREA", min_length=1, max_length=64)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Region:
+        if self.x1 <= self.x0 or self.y1 <= self.y0:
+            raise ValueError("Prostokąt musi mieć dodatnią szerokość i wysokość.")
+        return self
+
+
+ManualAction = Literal[
+    "add",
+    "add_all",
+    "remove",
+    "remove_all",
+    "change_type",
+    "resize",
+    "include",
+    "exclude",
+    "add_area",
+    "remove_area",
+    "undo",
+    "redo",
+    "profile_phrase",
+]
+
+
+class ManualChange(BaseModel):
+    """Wpis o ręcznej zmianie w przeglądzie (kto, co, kiedy). Bez wartości danych."""
+
+    at: datetime = Field(default_factory=lambda: now())
+    user: str
+    action: ManualAction
+    counts: dict[str, int] = Field(default_factory=dict)  # typ danych → liczba zmian
 
 
 class ExportInfo(BaseModel):
@@ -53,6 +100,8 @@ class WorkItem(BaseModel):
     exports: list[ExportInfo] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     tables: TablesState | None = None  # ekran „Dane tabelaryczne”
+    regions: list[Region] = Field(default_factory=list)  # ręczne prostokąty (PDF, obrazy)
+    manual_log: list[ManualChange] = Field(default_factory=list)
 
 
 class WorkItemSummary(BaseModel):

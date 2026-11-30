@@ -26,6 +26,9 @@ import {
 } from '@fluentui/react-components';
 import {
   ArrowDownloadRegular,
+  ArrowRedoRegular,
+  ArrowUndoRegular,
+  DeleteRegular,
   DocumentLockRegular,
   DocumentRegular,
   EyeRegular,
@@ -38,21 +41,99 @@ import { useTranslation } from 'react-i18next';
 import {
   ApiError,
   TABLE_EXTENSIONS,
+  api,
   documentsApi,
   tablesApi,
   triggerDownload,
   waitForJob,
   type ColumnRule,
   type ExportInfo,
+  type Detection,
+  type ManualAction,
   type OperatorConfig,
+  type PhraseRule,
   type TablesView,
   type WorkItemSummary,
 } from '../api/client';
 import { ExportChecks } from '../components/ExportChecks';
 import { NoteEditor, noteForExport, useNoteOptions } from '../components/NoteEditor';
 import { OperatorEditor } from '../components/OperatorEditor';
+import { ReviewMenu, type MenuTarget } from '../components/ReviewMenu';
+import { entityColor, entityLabel } from '../entities';
+import { useUndoRedo, useUndoShortcuts } from '../history';
+import { QUICK_TYPES, findOccurrences, trimRange } from '../review';
 import { pickFiles, pickFolder, useDesktop } from '../desktop';
 import { useEntities, useProfiles } from '../hooks';
+
+/** Wystąpienia ręcznych fraz w komórce jako wykrycia (do podświetlenia i menu). */
+function phraseDetections(value: string, phrases: PhraseRule[]): Detection[] {
+  const found: Detection[] = [];
+  for (const p of [...phrases].sort((a, b) => b.text.length - a.text.length)) {
+    for (const [start, end] of findOccurrences(value, p.text)) {
+      if (found.some((d) => d.start < end && d.end > start)) continue;
+      found.push({ entity_type: p.entity, start, end, score: 1, manual: true });
+    }
+  }
+  return found.sort((a, b) => a.start - b.start);
+}
+
+function selectionIn(cell: HTMLElement): [number, number] | null {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
+  const range = sel.getRangeAt(0);
+  if (!cell.contains(range.startContainer) || !cell.contains(range.endContainer)) return null;
+  const before = document.createRange();
+  before.selectNodeContents(cell);
+  before.setEnd(range.startContainer, range.startOffset);
+  const start = before.toString().length;
+  return [start, start + range.toString().length];
+}
+
+/** Komórka podglądu „przed” z podświetlonymi fragmentami oznaczonymi ręcznie. */
+function PhraseCell({
+  value,
+  detections,
+  onMenu,
+}: {
+  value: string;
+  detections: Detection[];
+  onMenu: (target: MenuTarget) => void;
+}) {
+  const parts: React.ReactNode[] = [];
+  let pos = 0;
+  detections.forEach((d, index) => {
+    if (d.start > pos) parts.push(value.slice(pos, d.start));
+    parts.push(
+      <mark
+        key={index}
+        role="button"
+        tabIndex={0}
+        data-entity={d.entity_type}
+        style={{ backgroundColor: entityColor(d.entity_type), color: '#1b1b1b', cursor: 'pointer' }}
+        onClick={(e) => {
+          e.stopPropagation();
+          onMenu({ kind: 'detection', index, x: e.clientX, y: e.clientY });
+        }}
+      >
+        {value.slice(d.start, d.end)}
+      </mark>,
+    );
+    pos = d.end;
+  });
+  if (pos < value.length) parts.push(value.slice(pos));
+  return (
+    <span
+      onContextMenu={(e) => {
+        const r = selectionIn(e.currentTarget);
+        if (!r || r[1] <= r[0]) return;
+        e.preventDefault();
+        onMenu({ kind: 'selection', start: r[0], end: r[1], x: e.clientX, y: e.clientY });
+      }}
+    >
+      {parts}
+    </span>
+  );
+}
 
 const useStyles = makeStyles({
   page: { display: 'grid', gap: '16px', gridTemplateColumns: 'minmax(0, 1fr)' },
@@ -93,6 +174,10 @@ export function TablesPage() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [lastExport, setLastExport] = useState<{ info: ExportInfo; url: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [phrases, setPhrases] = useState<PhraseRule[]>([]);
+  const [menu, setMenu] = useState<{ value: string; target: MenuTarget } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const history = useUndoRedo<PhraseRule[]>();
   const { note, setNote, persist } = useNoteOptions();
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -122,19 +207,23 @@ export function TablesPage() {
     if (profileId === null && profiles.length) setProfileId(profiles[0].id);
   }, [profiles, profileId]);
 
+  const resetHistory = history.reset;
   const loadView = useCallback(
     async (id: string) => {
       try {
         const v = await tablesApi.get(id);
         setView(v);
         setRules(v.state?.rules ?? []);
+        setPhrases(v.state?.phrases ?? []);
+        setMenu(null);
+        resetHistory();
         if (v.state?.profile_id) setProfileId(v.state.profile_id);
         setAfter({});
       } catch (e) {
         fail(e);
       }
     },
-    [fail],
+    [fail, resetHistory],
   );
 
   useEffect(() => {
@@ -219,7 +308,7 @@ export function TablesPage() {
     setError(null);
     setBusy('preview');
     try {
-      const resp = await tablesApi.preview(selectedId, rules, encryptionKey);
+      const resp = await tablesApi.preview(selectedId, rules, encryptionKey, phrases);
       setAfter(Object.fromEntries(resp.tables.map((tb) => [tb.index, tb.rows])));
     } catch (e) {
       fail(e);
@@ -243,6 +332,7 @@ export function TablesPage() {
         encryptionKey,
         targetDir,
         note: noteForExport(note),
+        phrases,
       });
       void persist(note);
       setLastExport({ info: resp.export, url: resp.download_url });
@@ -255,6 +345,65 @@ export function TablesPage() {
   };
 
   const state = view?.state ?? null;
+  const canExport = rules.length > 0 || phrases.length > 0;
+
+  /** Zapis ręcznych fraz (cała lista) + wpis w dzienniku; podgląd „po” jest nieaktualny. */
+  const savePhrases = async (next: PhraseRule[], action: ManualAction) => {
+    if (!selectedId) return;
+    setPhrases(next);
+    setAfter({});
+    setLastExport(null);
+    try {
+      await tablesApi.savePhrases(selectedId, action, next);
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const changePhrases = (next: PhraseRule[], action: ManualAction) => {
+    history.record(phrases);
+    void savePhrases(next, action);
+  };
+
+  const step = (direction: 'undo' | 'redo') => {
+    const target = direction === 'undo' ? history.undo(phrases) : history.redo(phrases);
+    if (target) void savePhrases(target, direction);
+  };
+  const undo = () => step('undo');
+  const redo = () => step('redo');
+  useUndoShortcuts(undo, redo, !!state);
+
+  const phraseOperator = (entity: string): OperatorConfig =>
+    profile?.operators[entity] ?? profile?.default_operator ?? { type: 'replace', params: {} };
+
+  const addPhrase = (text: string, entity: string) => {
+    const value = text.trim();
+    if (!value) return;
+    const others = phrases.filter((p) => p.text !== value);
+    changePhrases(
+      [...others, { text: value, entity, operator: phraseOperator(entity) }],
+      'add_all',
+    );
+  };
+
+  const phraseAt = (value: string, index: number) => {
+    const d = phraseDetections(value, phrases)[index];
+    return d ? phrases.find((p) => p.text === value.slice(d.start, d.end)) : undefined;
+  };
+
+  const addToProfile = async (phrase: string, list: 'allow' | 'deny') => {
+    if (!profile || !phrase) return;
+    if (profile.builtin) {
+      setNotice(t('review.profile_builtin', { profile: profile.name }));
+      return;
+    }
+    try {
+      await api.addPhrase(profile.id, list, phrase);
+      setNotice(t(`review.profile_added_${list}`, { phrase, profile: profile.name }));
+    } catch (e) {
+      fail(e);
+    }
+  };
 
   return (
     <section className={styles.page}>
@@ -498,7 +647,15 @@ export function TablesPage() {
                                         className={`${styles.cell} ${diff || (!changed && mapped.has(c) && value) ? styles.changed : ''}`}
                                         title={diff ? `${value} → ${shown}` : shown}
                                       >
-                                        {shown}
+                                        {changed ? (
+                                          shown
+                                        ) : (
+                                          <PhraseCell
+                                            value={value}
+                                            detections={phraseDetections(value, phrases)}
+                                            onMenu={(target) => setMenu({ value, target })}
+                                          />
+                                        )}
                                       </TableCell>
                                     );
                                   })}
@@ -512,6 +669,98 @@ export function TablesPage() {
                   </div>
                 );
               })}
+
+              <Body1Strong>{t('tables.phrases')}</Body1Strong>
+              <Caption1>{t('tables.phrases_hint')}</Caption1>
+              <div className={styles.row}>
+                {phrases.length === 0 && <Caption1>{t('tables.phrases_none')}</Caption1>}
+                {phrases.map((p) => (
+                  <Badge
+                    key={p.text}
+                    appearance="tint"
+                    style={{ backgroundColor: entityColor(p.entity), color: '#1b1b1b' }}
+                  >
+                    {p.text} · {entityLabel(t, p.entity)}
+                    <Button
+                      size="small"
+                      appearance="transparent"
+                      icon={<DeleteRegular />}
+                      aria-label={t('tables.phrase_remove', { text: p.text })}
+                      onClick={() =>
+                        changePhrases(
+                          phrases.filter((x) => x.text !== p.text),
+                          'remove',
+                        )
+                      }
+                    />
+                  </Badge>
+                ))}
+                <Button
+                  size="small"
+                  icon={<ArrowUndoRegular />}
+                  disabled={!history.canUndo}
+                  title={t('review.undo_hint')}
+                  onClick={undo}
+                >
+                  {t('review.undo')}
+                </Button>
+                <Button
+                  size="small"
+                  icon={<ArrowRedoRegular />}
+                  disabled={!history.canRedo}
+                  title={t('review.redo_hint')}
+                  onClick={redo}
+                >
+                  {t('review.redo')}
+                </Button>
+              </div>
+              {notice && (
+                <MessageBar intent="success" layout="multiline">
+                  <MessageBarBody>{notice}</MessageBarBody>
+                </MessageBar>
+              )}
+              {menu && (
+                <ReviewMenu
+                  target={menu.target}
+                  text={menu.value}
+                  detections={phraseDetections(menu.value, phrases)}
+                  entityOptions={Array.from(new Set([...QUICK_TYPES, ...entityOptions]))}
+                  allOnly
+                  onClose={() => setMenu(null)}
+                  onAdd={(start, end, entity) => {
+                    const [a, b] = trimRange(menu.value, start, end);
+                    addPhrase(menu.value.slice(a, b), entity);
+                  }}
+                  onRemove={(i) => {
+                    const p = phraseAt(menu.value, i);
+                    if (p)
+                      changePhrases(
+                        phrases.filter((x) => x !== p),
+                        'remove',
+                      );
+                  }}
+                  onChangeType={(i, entity) => {
+                    const p = phraseAt(menu.value, i);
+                    if (p)
+                      changePhrases(
+                        phrases.map((x) =>
+                          x === p ? { ...x, entity, operator: phraseOperator(entity) } : x,
+                        ),
+                        'change_type',
+                      );
+                  }}
+                  onResize={(i, a, b) => {
+                    const p = phraseAt(menu.value, i);
+                    const text = menu.value.slice(a, b).trim();
+                    if (p && text)
+                      changePhrases(
+                        phrases.map((x) => (x === p ? { ...x, text } : x)),
+                        'resize',
+                      );
+                  }}
+                  onProfile={(phrase, list) => void addToProfile(phrase, list)}
+                />
+              )}
 
               <Body1Strong>{t('note.title')}</Body1Strong>
               <NoteEditor value={note} onChange={setNote} />
@@ -528,7 +777,7 @@ export function TablesPage() {
                 )}
                 <Button
                   icon={<EyeRegular />}
-                  disabled={!!busy || !rules.length || (needsKey && !encryptionKey)}
+                  disabled={!!busy || !canExport || (needsKey && !encryptionKey)}
                   onClick={() => (Object.keys(after).length ? setAfter({}) : void preview())}
                 >
                   {Object.keys(after).length ? t('tables.show_before') : t('tables.show_after')}
@@ -536,7 +785,7 @@ export function TablesPage() {
                 <Button
                   appearance="primary"
                   icon={<ShieldCheckmarkRegular />}
-                  disabled={!!busy || !rules.length || (needsKey && !encryptionKey)}
+                  disabled={!!busy || !canExport || (needsKey && !encryptionKey)}
                   onClick={() => void exportFile()}
                 >
                   {busy === 'export' ? t('documents.exporting') : t('tables.export')}

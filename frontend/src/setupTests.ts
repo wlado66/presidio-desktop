@@ -25,3 +25,20 @@ if (!('ResizeObserver' in window)) {
   (window as unknown as { ResizeObserver: typeof ResizeObserverStub }).ResizeObserver =
     ResizeObserverStub;
 }
+
+// jsdom nie ma PointerEvent – rysowanie prostokątów na stronach PDF/obrazów go używa.
+if (!('PointerEvent' in window)) {
+  class PointerEventStub extends MouseEvent {
+    pointerId: number;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 0;
+    }
+  }
+  (window as unknown as { PointerEvent: typeof PointerEventStub }).PointerEvent = PointerEventStub;
+}
+
+// jsdom: Range.getBoundingClientRect (pozycja menu przy Shift+F10).
+if (!Range.prototype.getBoundingClientRect) {
+  Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
+}

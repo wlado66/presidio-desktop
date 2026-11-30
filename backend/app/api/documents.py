@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from presidio_analyzer import AnalyzerEngine
 from presidio_anonymizer import AnonymizerEngine
 from pydantic import BaseModel
@@ -24,7 +24,7 @@ from app.profiles import service as profiles
 from app.profiles.schemas import ProfileData
 from app.text.service import Detection
 from app.workspace import batch as batch_service
-from app.workspace.models import ExportInfo, WorkItem, WorkItemSummary
+from app.workspace.models import ExportInfo, ManualAction, Region, WorkItem, WorkItemSummary
 from app.workspace.service import Workspace, WorkspaceError
 
 router = APIRouter(prefix="/api", tags=["documents"])
@@ -78,6 +78,29 @@ class AnalyzeRequest(BaseModel):
 class DetectionsUpdate(BaseModel):
     segment_id: str
     detections: list[Detection]
+
+
+class ReviewUpdate(BaseModel):
+    """Ręczne zmiany przeglądu: wykrycia zmienionych fragmentów i (opcjonalnie) prostokąty."""
+
+    action: ManualAction
+    segments: list[DetectionsUpdate] = []
+    regions: list[Region] | None = None  # None = bez zmian
+
+
+class PageBox(BaseModel):
+    start: int
+    end: int
+    box: tuple[float, float, float, float]
+
+
+class PageInfo(BaseModel):
+    index: int
+    label: str
+    width: float
+    height: float
+    segment_id: str | None
+    words: list[PageBox]
 
 
 class SelectionUpdate(BaseModel):
@@ -219,6 +242,57 @@ def update_detections(
         return ws.summary(ws.set_detections(item_id, owner, req.segment_id, req.detections))
     except WorkspaceError as exc:
         raise _err(exc) from exc
+
+
+@router.put("/documents/{item_id}/review", response_model=WorkItem)
+def update_review(item_id: str, req: ReviewUpdate, request: Request, owner: OwnerDep) -> WorkItem:
+    """Ręczne zmiany (dodanie, usunięcie, typ, zakres, prostokąty, cofnij/ponów) + dziennik."""
+    try:
+        item, counts = _ws(request).set_review(
+            item_id,
+            owner,
+            req.action,
+            {u.segment_id: u.detections for u in req.segments},
+            req.regions,
+        )
+    except WorkspaceError as exc:
+        raise _err(exc) from exc
+    audit.record(
+        request.app.state.db.sessionmaker, owner, f"manual_{req.action}", item.filename, counts
+    )
+    return item
+
+
+@router.get("/documents/{item_id}/pages", response_model=list[PageInfo])
+def document_pages(item_id: str, request: Request, owner: OwnerDep) -> list[PageInfo]:
+    """Strony PDF/obrazu do zaznaczania prostokątów: słowa z ramkami (ułamki strony)."""
+    ws = _ws(request)
+    try:
+        views = ws.pages(ws.get(item_id, owner))
+    except (WorkspaceError, UnsupportedFormatError) as exc:
+        raise _err(exc) from exc
+    return [
+        PageInfo(
+            index=v.index,
+            label=v.label,
+            width=v.width,
+            height=v.height,
+            segment_id=v.segment_id,
+            words=[PageBox(start=w.start, end=w.end, box=w.box) for w in v.words],
+        )
+        for v in views
+    ]
+
+
+@router.get("/documents/{item_id}/pages/{index}/image")
+def document_page_image(item_id: str, index: int, request: Request, owner: OwnerDep) -> Response:
+    """Obraz strony (PNG) z pliku roboczego; zawiera dane osobowe, więc bez zapisu w cache."""
+    ws = _ws(request)
+    try:
+        png = ws.page_image(ws.get(item_id, owner), index)
+    except (WorkspaceError, UnsupportedFormatError) as exc:
+        raise _err(exc) from exc
+    return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @router.put("/documents/{item_id}/selection", response_model=WorkItem)

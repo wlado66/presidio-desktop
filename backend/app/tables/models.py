@@ -38,7 +38,19 @@ class ColumnRule(BaseModel):
     operator: OperatorConfig = Field(default_factory=OperatorConfig)
 
 
+class PhraseRule(BaseModel):
+    """Fragment zaznaczony ręcznie w podglądzie tabeli: anonimizowany w każdej komórce.
+
+    Dopasowanie całych słów z zachowaniem wielkości liter (jak powtórzenia w dokumentach).
+    """
+
+    text: str = Field(min_length=1, max_length=500)
+    entity: str = Field(min_length=1, max_length=64)
+    operator: OperatorConfig = Field(default_factory=OperatorConfig)
+
+
 class TablesState(BaseModel):
     profile_id: int | None = None
     tables: list[TableInfo] = Field(default_factory=list)
     rules: list[ColumnRule] = Field(default_factory=list)
+    phrases: list[PhraseRule] = Field(default_factory=list)

@@ -15,14 +15,46 @@ import {
   Title2,
   makeStyles,
 } from '@fluentui/react-components';
-import { CopyRegular, ShieldCheckmarkRegular } from '@fluentui/react-icons';
+import {
+  ArrowRedoRegular,
+  ArrowUndoRegular,
+  CopyRegular,
+  ShieldCheckmarkRegular,
+} from '@fluentui/react-icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, usesEncryption, type Detection } from '../api/client';
 import { DetectionTable } from '../components/DetectionTable';
 import { HighlightedText } from '../components/HighlightedText';
+import { ReviewMenu, type MenuTarget } from '../components/ReviewMenu';
 import { entityLabel } from '../entities';
+import { useUndoRedo, useUndoShortcuts } from '../history';
 import { useEntities, useProfiles } from '../hooks';
+import {
+  QUICK_TYPES,
+  editAdd,
+  editApplyAll,
+  editChangeType,
+  editInclude,
+  editRemove,
+  editRemoveAll,
+  editResize,
+  type ReviewEdit,
+  type Snapshot,
+} from '../review';
+
+const SEG = 'text';
+
+/** Typy wykryć różniących się między dwoma stanami (do dziennika cofnij/ponów). */
+function changedTypes(a: Detection[], b: Detection[]): string[] {
+  const key = (d: Detection) => `${d.start}:${d.end}:${d.entity_type}:${Boolean(d.excluded)}`;
+  const ka = new Set(a.map(key));
+  const kb = new Set(b.map(key));
+  return [
+    ...a.filter((d) => !kb.has(key(d))).map((d) => d.entity_type),
+    ...b.filter((d) => !ka.has(key(d))).map((d) => d.entity_type),
+  ];
+}
 
 const useStyles = makeStyles({
   page: { display: 'grid', gap: '16px', gridTemplateColumns: 'minmax(0, 1fr)' },
@@ -53,6 +85,9 @@ export function TextPage() {
   const [error, setError] = useState<string | null>(null);
   const [manualEntity, setManualEntity] = useState('PERSON');
   const [copied, setCopied] = useState(false);
+  const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const history = useUndoRedo<Snapshot>();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -64,7 +99,7 @@ export function TextPage() {
   const stale = analyzedText !== null && analyzedText !== text;
   const selectedDetection = selected !== null ? detections[selected] : null;
   const manualOptions = useMemo(
-    () => Array.from(new Set(['PERSON', 'LOCATION', 'ORGANIZATION', ...entities])),
+    () => Array.from(new Set([...QUICK_TYPES, 'LOCATION', 'ORGANIZATION', ...entities])),
     [entities],
   );
 
@@ -86,6 +121,8 @@ export function TextPage() {
       setDetections(resp.detections);
       setAnalyzedText(text);
       setSelected(null);
+      setMenu(null);
+      history.reset();
     } catch (e) {
       fail(e);
     } finally {
@@ -107,35 +144,54 @@ export function TextPage() {
     }
   };
 
-  const removeDetection = (index: number) => {
-    setDetections((list) => list.filter((_, i) => i !== index));
+  const snapshot: Snapshot = { detections: { [SEG]: detections }, regions: [] };
+  const texts = { [SEG]: analyzedText ?? text };
+
+  /** Ręczna zmiana: historia (cofnij/ponów) i wpis w dzienniku (typy, bez treści). */
+  const apply = (edit: ReviewEdit | null) => {
+    if (!edit) return;
+    history.record(snapshot);
+    setDetections(edit.next.detections[SEG]);
     setSelected(null);
     setResult(null);
+    if (analyzedText === null) setAnalyzedText(text);
+    api.logManual(edit.action, edit.types).catch(() => undefined);
   };
 
-  const setIncluded = (match: (d: Detection, index: number) => boolean, included: boolean) => {
-    setDetections((list) => list.map((d, i) => (match(d, i) ? { ...d, excluded: !included } : d)));
+  const step = (direction: 'undo' | 'redo') => {
+    const target = direction === 'undo' ? history.undo(snapshot) : history.redo(snapshot);
+    if (!target) return;
+    const next = target.detections[SEG];
+    api.logManual(direction, changedTypes(detections, next)).catch(() => undefined);
+    setDetections(next);
+    setSelected(null);
+    setMenu(null);
     setResult(null);
   };
+  const undo = () => step('undo');
+  const redo = () => step('redo');
+  useUndoShortcuts(undo, redo, analyzedText !== null && !stale);
 
   const addManual = () => {
     const el = textareaRef.current;
     if (!el || el.selectionStart === el.selectionEnd) return;
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    setDetections((list) => [
-      ...list,
-      {
-        entity_type: manualEntity,
-        start,
-        end,
-        score: 1,
-        text: text.slice(start, end),
-        manual: true,
-      },
-    ]);
-    if (analyzedText === null) setAnalyzedText(text);
-    setResult(null);
+    const base = analyzedText === null ? { [SEG]: text } : texts;
+    apply(editAdd(snapshot, base, SEG, el.selectionStart, el.selectionEnd, manualEntity, false));
+  };
+
+  const addToProfile = async (phrase: string, list: 'allow' | 'deny') => {
+    if (!profile || !phrase) return;
+    setError(null);
+    if (profile.builtin) {
+      setNotice(t('review.profile_builtin', { profile: profile.name }));
+      return;
+    }
+    try {
+      await api.addPhrase(profile.id, list, phrase);
+      setNotice(t(`review.profile_added_${list}`, { phrase, profile: profile.name }));
+    } catch (e) {
+      fail(e);
+    }
   };
 
   const copyResult = async () => {
@@ -212,6 +268,11 @@ export function TextPage() {
           <MessageBarBody>{t('text.stale')}</MessageBarBody>
         </MessageBar>
       )}
+      {notice && (
+        <MessageBar intent="success" layout="multiline">
+          <MessageBarBody>{notice}</MessageBarBody>
+        </MessageBar>
+      )}
 
       <div className={styles.columns}>
         <div className={styles.column}>
@@ -275,15 +336,62 @@ export function TextPage() {
             <>
               <MessageBar intent="info" layout="multiline">
                 <MessageBarBody>
-                  {detections.length ? t('text.review_warning') : t('text.none_found')}
+                  {detections.length ? t('text.review_warning') : t('text.none_found')}{' '}
+                  {t('review.manual_hint2')}
                 </MessageBarBody>
               </MessageBar>
+              <div className={styles.manual}>
+                <Button
+                  size="small"
+                  icon={<ArrowUndoRegular />}
+                  disabled={!history.canUndo || stale}
+                  title={t('review.undo_hint')}
+                  onClick={undo}
+                >
+                  {t('review.undo')}
+                </Button>
+                <Button
+                  size="small"
+                  icon={<ArrowRedoRegular />}
+                  disabled={!history.canRedo || stale}
+                  title={t('review.redo_hint')}
+                  onClick={redo}
+                >
+                  {t('review.redo')}
+                </Button>
+              </div>
               <HighlightedText
                 text={analyzedText}
                 detections={detections}
                 selected={selected}
                 onSelect={setSelected}
+                onSelectionMenu={
+                  stale
+                    ? undefined
+                    : (start, end, x, y) => setMenu({ kind: 'selection', start, end, x, y })
+                }
+                onDetectionMenu={
+                  stale ? undefined : (index, x, y) => setMenu({ kind: 'detection', index, x, y })
+                }
               />
+              {menu && (
+                <ReviewMenu
+                  target={menu}
+                  text={analyzedText}
+                  detections={detections}
+                  entityOptions={manualOptions}
+                  onClose={() => setMenu(null)}
+                  onAdd={(start, end, entity, all) =>
+                    apply(editAdd(snapshot, texts, SEG, start, end, entity, all))
+                  }
+                  onRemove={(i) => apply(editRemove(snapshot, SEG, i))}
+                  onChangeType={(i, e) => apply(editChangeType(snapshot, SEG, i, e))}
+                  onResize={(i, a, b) => apply(editResize(snapshot, texts, SEG, i, a, b))}
+                  onRemoveAll={(i) => apply(editRemoveAll(snapshot, texts, SEG, i))}
+                  onApplyAll={(i) => apply(editApplyAll(snapshot, texts, SEG, i))}
+                  onProfile={(phrase, list) => void addToProfile(phrase, list)}
+                />
+              )}
             </>
           )}
 
@@ -342,11 +450,13 @@ export function TextPage() {
               }))}
               selectedKey={selected !== null ? String(selected) : null}
               onRowClick={(key) => setSelected(Number(key))}
-              onToggle={(key, included) => setIncluded((_, i) => i === Number(key), included)}
-              onSetAll={(included, entityType) =>
-                setIncluded((d) => entityType === null || d.entity_type === entityType, included)
+              onToggle={(key, included) =>
+                apply(editInclude(snapshot, included, { segmentId: SEG, index: Number(key) }))
               }
-              onRemove={(key) => removeDetection(Number(key))}
+              onSetAll={(included, entityType) =>
+                apply(editInclude(snapshot, included, { entityType }))
+              }
+              onRemove={(key) => apply(editRemove(snapshot, SEG, Number(key)))}
             />
           )}
         </div>

@@ -22,13 +22,14 @@ from typing import Any
 import openpyxl
 from pandas import DataFrame
 from presidio_analyzer import AnalyzerEngine, PatternRecognizer, RecognizerResult
+from presidio_anonymizer import AnonymizerEngine
 from presidio_anonymizer.entities import OperatorConfig as PresidioOperator
 from presidio_structured import PandasAnalysisBuilder, StructuredAnalysis, StructuredEngine
 
 from app.documents.text_files import CsvHandler
 from app.documents.xlsx_files import clear_metadata
 from app.profiles.schemas import ProfileData
-from app.tables.models import PREVIEW_ROWS, ColumnInfo, ColumnRule, TableInfo
+from app.tables.models import PREVIEW_ROWS, ColumnInfo, ColumnRule, PhraseRule, TableInfo
 from app.text.service import DENY_LIST_ENTITY, operator_config, profile_entities
 
 TABLE_EXTENSIONS = (".csv", ".xlsx")
@@ -251,14 +252,65 @@ def validate_rules(rules: list[ColumnRule], tables: list[Table] | list[TableInfo
         seen.add((r.table, r.column))
 
 
+def phrase_pattern(phrases: list[PhraseRule]) -> re.Pattern[str] | None:
+    """Wyrażenie dla ręcznych fraz: całe słowa, dłuższe frazy najpierw."""
+    texts = sorted({p.text for p in phrases if p.operator.type != "keep"}, key=len, reverse=True)
+    if not texts:
+        return None
+    return re.compile(r"(?<!\w)(" + "|".join(re.escape(t) for t in texts) + r")(?!\w)")
+
+
+def _apply_phrases(
+    rows: list[list[str]],
+    original: list[list[str]],
+    phrases: list[PhraseRule],
+    encryption_key: str | None,
+) -> None:
+    """Anonimizuje ręczne frazy w komórkach, których nie zmieniły reguły kolumn."""
+    pattern = phrase_pattern(phrases)
+    if pattern is None:
+        return
+    by_text = {p.text: p for p in phrases}
+    engine = AnonymizerEngine()  # type: ignore[no-untyped-call]
+    try:
+        operators = {}
+        for p in phrases:
+            op = operator_config(p.operator, encryption_key)
+            if op.operator_name == "replace" and "new_value" not in op.params:
+                op.params["new_value"] = f"<{p.entity}>"
+            operators[f"PHRASE_{p.entity}"] = op
+    except ValueError as exc:
+        raise TableError(str(exc), 422) from exc
+    for row, before in zip(rows, original, strict=True):
+        for c, value in enumerate(row):
+            if value != before[c] or not value:
+                continue  # komórka zmieniona przez regułę kolumny
+            found = [
+                RecognizerResult(f"PHRASE_{by_text[m.group(1)].entity}", m.start(), m.end(), 1.0)
+                for m in pattern.finditer(value)
+            ]
+            if found:
+                row[c] = engine.anonymize(value, found, operators).text  # type: ignore[arg-type]
+
+
 def anonymize_rows(
     table: Table,
     rules: list[ColumnRule],
     encryption_key: str | None,
     limit: int | None = None,
+    phrases: list[PhraseRule] | None = None,
 ) -> list[list[str]]:
-    """Zanonimizowane wiersze danych (pierwsze ``limit``) według reguł dla tej tabeli."""
+    """Zanonimizowane wiersze danych (pierwsze ``limit``) według reguł dla tej tabeli
+    i ręcznych fraz (`phrases`, we wszystkich komórkach)."""
     rows = table.rows if limit is None else table.rows[:limit]
+    result = _column_rows(table, rules, encryption_key, rows)
+    _apply_phrases(result, [list(r) for r in rows], phrases or [], encryption_key)
+    return result
+
+
+def _column_rows(
+    table: Table, rules: list[ColumnRule], encryption_key: str | None, rows: list[list[str]]
+) -> list[list[str]]:
     mine = [r for r in rules if r.table == table.index and r.operator.type != "keep"]
     if not mine or not rows:
         return [list(r) for r in rows]
@@ -285,8 +337,10 @@ def anonymize_rows(
     return result
 
 
-def protected_values(tables: list[Table], rules: list[ColumnRule]) -> set[str]:
-    values: set[str] = set()
+def protected_values(
+    tables: list[Table], rules: list[ColumnRule], phrases: list[PhraseRule] | None = None
+) -> set[str]:
+    values: set[str] = {p.text for p in phrases or [] if p.operator.type != "keep"}
     by_index = {t.index: t for t in tables}
     for r in rules:
         if r.operator.type == "keep":
@@ -298,11 +352,14 @@ def protected_values(tables: list[Table], rules: list[ColumnRule]) -> set[str]:
 
 
 def _changed_cells(
-    tables: list[Table], rules: list[ColumnRule], encryption_key: str | None
+    tables: list[Table],
+    rules: list[ColumnRule],
+    encryption_key: str | None,
+    phrases: list[PhraseRule] | None = None,
 ) -> Iterator[tuple[Table, int, int, str]]:
     """(tabela, wiersz w pliku, kolumna, nowa wartość) dla zmienionych komórek."""
     for t in tables:
-        new_rows = anonymize_rows(t, rules, encryption_key)
+        new_rows = anonymize_rows(t, rules, encryption_key, phrases=phrases)
         for i, (old, new) in enumerate(zip(t.rows, new_rows, strict=True)):
             for c, (a, b) in enumerate(zip(old, new, strict=True)):
                 if a != b:
@@ -310,12 +367,16 @@ def _changed_cells(
 
 
 def write_tables(
-    source: Path, target: Path, rules: list[ColumnRule], encryption_key: str | None
+    source: Path,
+    target: Path,
+    rules: list[ColumnRule],
+    encryption_key: str | None,
+    phrases: list[PhraseRule] | None = None,
 ) -> set[str]:
     """Zapisuje zanonimizowaną kopię; zwraca wartości, które nie mogą zostać w wyniku."""
     tables = read_tables(source)
     validate_rules(rules, tables)
-    changes = list(_changed_cells(tables, rules, encryption_key))
+    changes = list(_changed_cells(tables, rules, encryption_key, phrases))
     if source.suffix.lower() == ".csv":
         rows, dialect, enc = CsvHandler()._read(source)
         for _, r, c, value in changes:
@@ -333,4 +394,4 @@ def write_tables(
         clear_metadata(wb)
         with target.open("xb") as f:
             wb.save(f)
-    return protected_values(tables, rules)
+    return protected_values(tables, rules, phrases)

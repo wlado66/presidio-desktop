@@ -127,3 +127,52 @@ test('zmiana kolumny zapisuje reguły, eksport pokazuje weryfikację', async () 
   const exp = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/export'));
   expect(JSON.parse(String(exp![1]!.body)).rules).toHaveLength(1);
 });
+
+test('ręczny fragment w podglądzie tabeli: wszystkie komórki, zapis, cofnij, eksport', async () => {
+  const fetchMock = setup();
+  const saved: { action: string; phrases: { text: string; entity: string }[] }[] = [];
+  const base = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input, init) => {
+    if (String(input).endsWith('/phrases') && init?.method === 'PUT') {
+      saved.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify(VIEW), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return base(input, init);
+  });
+  render(<TablesPage />);
+  await selectFile();
+  const cell = await screen.findByText('bez uwag');
+  const range = document.createRange();
+  range.setStart(cell.firstChild!, 4);
+  range.setEnd(cell.firstChild!, 8);
+  window.getSelection()!.removeAllRanges();
+  window.getSelection()!.addRange(range);
+  fireEvent.contextMenu(cell, { clientX: 5, clientY: 5 });
+  // w tabeli fragment zawsze obowiązuje we wszystkich komórkach
+  expect(screen.queryByRole('menuitem', { name: 'Anonimizuj jako…' })).toBeNull();
+  fireEvent.click(
+    await screen.findByRole('menuitem', { name: 'Anonimizuj wszystkie wystąpienia jako…' }),
+  );
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Inne' }));
+  await waitFor(() => expect(saved).toHaveLength(1));
+  expect(saved[0]).toMatchObject({
+    action: 'add_all',
+    phrases: [{ text: 'uwag', entity: 'OTHER' }],
+  });
+  expect(document.querySelector('mark[data-entity="OTHER"]')).toHaveTextContent('uwag');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Cofnij' }));
+  await waitFor(() => expect(saved).toHaveLength(2));
+  expect(saved[1]).toEqual({ action: 'undo', phrases: [] });
+  fireEvent.click(screen.getByRole('button', { name: 'Ponów' }));
+  await waitFor(() => expect(saved).toHaveLength(3));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Eksportuj zanonimizowaną tabelę' }));
+  expect(await screen.findByText(/Oryginał bez zmian/)).toBeInTheDocument();
+  const exp = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/export'));
+  expect(JSON.parse(String(exp![1]!.body)).phrases).toEqual([
+    { text: 'uwag', entity: 'OTHER', operator: { type: 'replace', params: {} } },
+  ]);
+});
