@@ -3,7 +3,9 @@
 Format: każda wersja ma sekcję `## [X.Y.Z] - RRRR-MM-DD`. Treść sekcji staje się opisem wydania
 w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
 
-## [Nieopublikowane]
+## [1.1.0] - 2026-11-30
+
+Ręczna korekta wykryć i nowe rozpoznawacze.
 
 - Ręczna korekta wykryć w podglądzie (Tekst, Dokumenty, Dane tabelaryczne): menu podręczne
   „Anonimizuj jako…” (także wszystkie wystąpienia), usuwanie, zmiana typu i zakresu, „Usuń wszystkie
