@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import logging
+import logging.handlers
 import os
 import socket
+import sys
 import threading
 import time
 import urllib.request
@@ -20,6 +23,35 @@ from app.updates.service import Updater
 def _start_detached(path: str) -> None:
     """Uruchamia instalator przez powłokę Windows (prośba UAC o uprawnienia administratora)."""
     os.startfile(path)  # type: ignore[attr-defined]  # noqa: S606 – zweryfikowany instalator
+
+
+logger = logging.getLogger("anonimizator.launcher")
+
+LOG_FILE_NAME = "anonimizator.log"
+
+
+def setup_logging(log_dir: Path) -> Path:
+    """Dziennik techniczny do pliku (okno nie ma konsoli): <data_dir>/logi/anonimizator.log.
+
+    Zawiera tylko zdarzenia i błędy programu, bez treści dokumentów i wykrytych wartości.
+    """
+    log_dir.mkdir(parents=True, exist_ok=True)
+    path = log_dir / LOG_FILE_NAME
+    handler = logging.handlers.RotatingFileHandler(
+        path, maxBytes=2_000_000, backupCount=3, encoding="utf-8"
+    )
+    handler.setFormatter(
+        logging.Formatter("%(asctime)s %(levelname)s [%(threadName)s] %(name)s: %(message)s")
+    )
+    root = logging.getLogger()
+    root.addHandler(handler)
+    root.setLevel(logging.INFO)
+
+    def log_uncaught(exc_type, exc, tb):  # type: ignore[no-untyped-def]
+        logger.critical("Nieobsłużony błąd", exc_info=(exc_type, exc, tb))
+
+    sys.excepthook = log_uncaught
+    return path
 
 
 def find_free_port() -> int:
@@ -47,12 +79,20 @@ class DesktopApi:
     i instalacja pobranej aktualizacji.
 
     Ścieżki trafiają potem do backendu, który czyta oryginały wyłącznie do odczytu.
+
+    Pola trzymamy z podkreśleniem: pywebview przegląda rekurencyjnie wszystkie publiczne
+    atrybuty js_api. Publiczne `window` (obiekt okna z formularzem WinForms) zawieszało
+    aplikację na ekranie „Sprawdzanie sesji…” (okno „Nie odpowiada”).
     """
 
     def __init__(self, updater: Updater | None = None) -> None:
-        self.window: object | None = None
-        self.updater = updater
-        self.pending_installer: Path | None = None
+        self._window: object | None = None
+        self._updater = updater
+        self._pending_installer: Path | None = None
+
+    def _attach_window(self, window: object) -> None:
+        """Wiąże API z oknem (wywoływane z Pythona po create_window)."""
+        self._window = window
 
     def install_update(self) -> bool:
         """Zamyka okno; instalator uruchamia się po zamknięciu aplikacji (run_pending_installer).
@@ -60,20 +100,20 @@ class DesktopApi:
         Ścieżki nie przyjmujemy z interfejsu: bierzemy wyłącznie instalator pobrany przez
         backend i sprawdzony sumą SHA-256 z wydania.
         """
-        installer = self.updater.verified_installer() if self.updater else None
+        installer = self._updater.verified_installer() if self._updater else None
         if installer is None:
             return False
-        self.pending_installer = installer
-        if self.window is not None:
-            self.window.destroy()  # type: ignore[attr-defined]
+        self._pending_installer = installer
+        if self._window is not None:
+            self._window.destroy()  # type: ignore[attr-defined]
         return True
 
     def run_pending_installer(self, start: Callable[[str], None] | None = None) -> bool:
         """Po zamknięciu okna: ponowna kontrola sumy i uruchomienie instalatora (UAC, kreator)."""
-        if self.pending_installer is None or self.updater is None:
+        if self._pending_installer is None or self._updater is None:
             return False
-        installer = self.updater.verified_installer()
-        if installer is None or installer != self.pending_installer:
+        installer = self._updater.verified_installer()
+        if installer is None or installer != self._pending_installer:
             return False
         (start or _start_detached)(str(installer))
         return True
@@ -81,9 +121,9 @@ class DesktopApi:
     def pick_files(self) -> list[str]:
         import webview
 
-        if self.window is None:
+        if self._window is None:
             return []
-        result = self.window.create_file_dialog(  # type: ignore[attr-defined]
+        result = self._window.create_file_dialog(  # type: ignore[attr-defined]
             webview.FileDialog.OPEN,
             allow_multiple=True,
             file_types=(
@@ -97,9 +137,9 @@ class DesktopApi:
     def pick_folder(self) -> str | None:
         import webview
 
-        if self.window is None:
+        if self._window is None:
             return None
-        result = self.window.create_file_dialog(webview.FileDialog.FOLDER)  # type: ignore[attr-defined]
+        result = self._window.create_file_dialog(webview.FileDialog.FOLDER)  # type: ignore[attr-defined]
         return result[0] if result else None
 
 
@@ -108,21 +148,29 @@ def main() -> None:
     import webview  # pywebview; na Windows 11 używa WebView2 (Edge Chromium)
 
     settings = get_settings().model_copy(update={"mode": Mode.STATION, "host": "127.0.0.1"})
+    log_path = setup_logging(settings.data_dir / "logi")
+    logger.info("Start aplikacji (tryb stanowiskowy), dziennik: %s", log_path)
     port = find_free_port()
     app = create_app(settings)
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", log_config=None)
+    )
     thread = threading.Thread(target=server.run, name="backend", daemon=True)
     thread.start()
 
     url = f"http://127.0.0.1:{port}"
     if not wait_until_up(url):
+        logger.error("Usługa nie odpowiedziała na %s/api/health w ciągu 30 s", url)
         raise SystemExit("Backend nie uruchomił się w wyznaczonym czasie.")
+    logger.info("Usługa gotowa na porcie %s", port)
 
     api = DesktopApi(app.state.updater)
-    api.window = webview.create_window(
+    window = webview.create_window(
         "Anonimizator", url, width=1280, height=820, min_size=(960, 640), js_api=api
     )
+    api._attach_window(window)
     webview.start(gui="edgechromium")
+    logger.info("Okno zamknięte")
     server.should_exit = True
     thread.join(timeout=5)
     # Aktualizacja: instalator dopiero po zamknięciu okna i backendu (pliki aplikacji wolne).

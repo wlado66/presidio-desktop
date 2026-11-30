@@ -386,5 +386,15 @@
     "policy_disabled": "Update checks were disabled by the administrator in the installation configuration.",
     "privacy": "At startup the application asks GitHub (wlado66/presidio-desktop) only for the latest version number. It sends no documents or data. Without internet the check is silently skipped.",
     "check_now": "Check for updates"
+  },
+  "startup": {
+    "title": "The application is not responding",
+    "body": "Could not connect to the application service. Your files are safe: originals were not changed.",
+    "steps_title": "What to do:",
+    "step_retry": "Click “Try again”.",
+    "step_restart": "If that does not help, close the window and start Anonymizer again (restart the computer if needed).",
+    "step_report": "If the problem persists, send this log file to your administrator:",
+    "log_path": "%LOCALAPPDATA%\\Anonimizator\\logi\\anonimizator.log",
+    "retry": "Try again"
   }
 }

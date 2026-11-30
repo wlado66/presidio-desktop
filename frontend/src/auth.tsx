@@ -2,11 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { UNAUTHORIZED_EVENT, authApi, setCsrfToken, type Me } from './api/client';
 
 interface AuthState {
-  /** null = trwa sprawdzanie; 'offline' = usługa nie odpowiada. */
+  /** null = trwa sprawdzanie; 'offline' = usługa nie odpowiedziała (błąd lub limit czasu). */
   me: Me | null | 'offline';
   can: (permission: string) => boolean;
   signedIn: (me: Me) => void;
   logout: () => Promise<void>;
+  /** Ponawia sprawdzenie sesji (ekran błędu startu). */
+  retry: () => void;
 }
 
 const AuthContext = createContext<AuthState>({
@@ -14,6 +16,7 @@ const AuthContext = createContext<AuthState>({
   can: () => true,
   signedIn: () => undefined,
   logout: async () => undefined,
+  retry: () => undefined,
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -24,8 +27,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMe(value);
   }, []);
 
-  useEffect(() => {
+  const check = useCallback(() => {
+    setMe(null);
     authApi.me().then(signedIn, () => setMe('offline'));
+  }, [signedIn]);
+
+  useEffect(() => {
+    check();
     const onUnauthorized = () =>
       setMe((cur) =>
         cur && cur !== 'offline' && cur.mode === 'server'
@@ -34,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
-  }, [signedIn]);
+  }, [check]);
 
   const logout = useCallback(async () => {
     try {
@@ -54,7 +62,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <AuthContext.Provider value={{ me, can, signedIn, logout }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ me, can, signedIn, logout, retry: check }}>
+      {children}
+    </AuthContext.Provider>
   );
 }
 

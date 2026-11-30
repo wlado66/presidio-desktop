@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from './App';
+import { SESSION_CHECK_TIMEOUT_MS } from './api/client';
 import i18n from './i18n';
 import { jsonResponse, mockApi } from './testUtils';
 
@@ -46,13 +47,45 @@ test('przełączenie na angielski', async () => {
   expect(screen.getByRole('heading', { name: 'Welcome to Anonymizer' })).toBeInTheDocument();
 });
 
-test('informacja, gdy usługa nie odpowiada', async () => {
+test('błąd połączenia przy starcie: komunikat z instrukcją i ponowienie', async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => Promise.reject(new Error('offline'))),
   );
   renderApp();
-  expect(await screen.findByText('Brak połączenia z usługą')).toBeInTheDocument();
+  expect(
+    await screen.findByRole('heading', { name: 'Aplikacja nie odpowiada' }),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/anonimizator\.log/)).toBeInTheDocument();
+  mockApi();
+  fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }));
+  expect(
+    await screen.findByRole('heading', { name: 'Witaj w Anonimizatorze' }),
+  ).toBeInTheDocument();
+});
+
+test('sprawdzanie sesji nie czeka bez końca, gdy usługa milczy', async () => {
+  vi.useFakeTimers();
+  try {
+    // Odpowiedź nigdy nie przychodzi; kończy ją dopiero przerwanie żądania.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('przerwano', 'AbortError')),
+            );
+          }),
+      ),
+    );
+    renderApp();
+    expect(screen.getByText('Sprawdzanie sesji…')).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(SESSION_CHECK_TIMEOUT_MS + 100));
+    expect(screen.getByRole('heading', { name: 'Aplikacja nie odpowiada' })).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 const SERVER_ME = {

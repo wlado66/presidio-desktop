@@ -451,8 +451,22 @@ export interface Me {
   csrf: string | null;
 }
 
+/** Po tym czasie sprawdzanie sesji przy starcie kończy się błędem zamiast czekać bez końca. */
+export const SESSION_CHECK_TIMEOUT_MS = 20_000;
+
+/** Żądanie przerwane po `ms` milisekundach (AbortError), żeby ekran nie czekał w nieskończoność. */
+async function requestWithTimeout<T>(path: string, ms: number): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await request<T>(path, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const authApi = {
-  me: () => request<Me>('/api/auth/me'),
+  me: (timeoutMs = SESSION_CHECK_TIMEOUT_MS) => requestWithTimeout<Me>('/api/auth/me', timeoutMs),
   login: (login: string, password: string) =>
     request<Me>('/api/auth/login', json('POST', { login, password })),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),

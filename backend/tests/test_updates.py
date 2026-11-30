@@ -334,12 +334,13 @@ class FakeWindow:
 def test_desktop_install_runs_verified_installer_after_close(tmp_path: Path) -> None:
     updater = make_updater(tmp_path, FakeGitHub())
     api = DesktopApi(updater)
-    api.window = FakeWindow()
+    window = FakeWindow()
+    api._attach_window(window)
     assert api.install_update() is False  # nic nie pobrano
     updater.check()
     updater.download()
     assert api.install_update() is True
-    assert api.window.destroyed  # type: ignore[attr-defined]
+    assert window.destroyed
     started: list[str] = []
     assert api.run_pending_installer(started.append) is True
     assert started == [str(updater.verified_installer())]
@@ -350,7 +351,8 @@ def test_desktop_install_refuses_tampered_file(tmp_path: Path) -> None:
     updater.check()
     updater.download()
     api = DesktopApi(updater)
-    api.window = FakeWindow()
+    window = FakeWindow()
+    api._attach_window(window)
     assert api.install_update()
     path = updater.verified_installer()
     assert path is not None
