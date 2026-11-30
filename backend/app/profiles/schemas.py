@@ -30,6 +30,9 @@ class ProfileData(BaseModel):
     description: str = ""
     language: Literal["pl", "en"] = "pl"
     entities: list[str] | None = None  # None = wszystkie dostępne
+    # Dane szczególnej kategorii (art. 9 RODO) jako osobna grupa, domyślnie włączona
+    # niezależnie od listy `entities` (także w profilach zapisanych przed jej dodaniem).
+    special_categories: bool = True
     score_threshold: float = Field(default=0.35, ge=0.0, le=1.0)
     default_operator: OperatorConfig = Field(default_factory=OperatorConfig)
     operators: dict[str, OperatorConfig] = Field(default_factory=dict)

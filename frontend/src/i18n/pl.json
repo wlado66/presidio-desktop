@@ -62,11 +62,28 @@
     "PL_VEHICLE_REGISTRATION": "Nr rejestracyjny",
     "PL_DRIVER_LICENSE": "Prawo jazdy",
     "DENY_LIST": "Lista zakazanych słów",
-    "ADDRESS": "Adres",
+    "MESSENGER_ID": "Komunikator (login)",
+    "CARD_EXPIRY": "Data ważności karty",
+    "CARD_CVV": "Kod CVV karty",
+    "PL_MEDICAL_LICENSE": "Numer PWZ",
+    "PL_OTHER_ID": "Nr legitymacji / identyfikatora",
+    "MEDICAL_RECORD": "Nr dokumentacji medycznej",
+    "BIOMETRIC_ID": "Identyfikator biometryczny",
+    "DEVICE_ID": "Numer seryjny urządzenia",
+    "SESSION_ID": "ID sesji / cookie",
+    "ONLINE_ID": "Identyfikator internetowy (GA)",
+    "SSH_KEY": "Klucz / odcisk SSH",
+    "GPS_COORDINATES": "Współrzędne GPS",
+    "USER_LOGIN": "Login użytkownika (AD)",
     "DOCUMENT_NUMBER": "Numer aktu / dokumentu",
+    "HEALTH_DATA": "Zdrowie (art. 9 RODO)",
+    "RELIGION": "Wyznanie (art. 9 RODO)",
+    "TRADE_UNION": "Związek zawodowy (art. 9 RODO)",
+    "POLITICAL_OPINION": "Poglądy polityczne (art. 9 RODO)",
+    "SEXUAL_ORIENTATION": "Orientacja seksualna (art. 9 RODO)",
+    "ADDRESS": "Adres",
     "OTHER": "Inne",
-    "MANUAL_AREA": "Obszar zaznaczony ręcznie",
-    "USER_LOGIN": "Login użytkownika (AD)"
+    "MANUAL_AREA": "Obszar zaznaczony ręcznie"
   },
   "operator": {
     "replace": "Zamiana na etykietę",
@@ -206,7 +223,9 @@
     "deleted": "Usunięto profil",
     "confirm_delete": "Na pewno usunąć profil „{{name}}”?",
     "imported": "Zaimportowano profil „{{name}}”",
-    "select": "Wybierz profil z listy."
+    "select": "Wybierz profil z listy.",
+    "special_categories": "Dane szczególnej kategorii (art. 9 RODO)",
+    "special_categories_hint": "Zdrowie, wyznanie, związki zawodowe, poglądy polityczne, orientacja seksualna. Grupa jest domyślnie włączona; wykrycia z niej sprawdź w przeglądzie, bo samo słowo (np. nazwa choroby w akcie) nie zawsze dotyczy konkretnej osoby."
   },
   "documents": {
     "open": "Otwórz pliki",

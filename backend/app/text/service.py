@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from presidio_analyzer import AnalyzerEngine, EntityRecognizer, PatternRecognizer, RecognizerResult
@@ -10,6 +11,7 @@ from presidio_anonymizer.entities import OperatorConfig as PresidioOperator
 from pydantic import BaseModel, Field
 
 from app.profiles.schemas import OperatorConfig, ProfileData
+from app.recognizers.pl.special import SPECIAL_CATEGORY_ENTITIES
 
 DENY_LIST_ENTITY = "DENY_LIST"
 
@@ -54,9 +56,23 @@ class AnonymizeResult(BaseModel):
     items: list[AnonymizedItem]
 
 
+def profile_entities(analyzer: AnalyzerEngine, profile: ProfileData) -> list[str] | None:
+    """Typy do wykrywania wg profilu (None = wszystkie), z grupą danych z art. 9 RODO."""
+    if profile.entities is None:
+        if profile.special_categories:
+            return None
+        supported = analyzer.get_supported_entities(language=profile.language)
+        return [e for e in supported if e not in SPECIAL_CATEGORY_ENTITIES]
+    entities = [e for e in profile.entities if e not in SPECIAL_CATEGORY_ENTITIES]
+    if profile.special_categories:
+        available = set(analyzer.get_supported_entities(language=profile.language))
+        entities += [e for e in SPECIAL_CATEGORY_ENTITIES if e in available]
+    return entities
+
+
 def analyze(analyzer: AnalyzerEngine, text: str, profile: ProfileData) -> list[Detection]:
     ad_hoc: list[EntityRecognizer] = []
-    entities = list(profile.entities) if profile.entities is not None else None
+    entities = profile_entities(analyzer, profile)
     if profile.deny_list:
         ad_hoc.append(
             PatternRecognizer(
@@ -80,29 +96,89 @@ def analyze(analyzer: AnalyzerEngine, text: str, profile: ProfileData) -> list[D
         allow_list=profile.allow_list or None,
         allow_list_match=profile.allow_list_match,
     )
-    results = sorted(_drop_contained(results), key=lambda r: (r.start, -r.end))
+    results = _drop_abbreviations(_drop_contained(results), text)
+    results = sorted(results, key=lambda r: (r.start, -r.end))
     return [_to_detection(r, text) for r in results]
 
 
+# Typy „miękkie” (model NER, daty, telefony): fragment wewnątrz dłuższego wykrycia innego
+# rozpoznawacza (np. „2019” w numerze aktu DE-BE-2019-4412, „nowak” w loginie
+# CORP\k.kowalska-nowak, cyfry w identyfikatorze GA) jest usuwany bez względu na wynik.
+SOFT_TYPES = frozenset(
+    {
+        "PERSON",
+        "LOCATION",
+        "ORGANIZATION",
+        "NRP",
+        "DATE_TIME",
+        "PHONE_NUMBER",
+        "URL",
+        "PL_POSTAL_CODE",
+        "PL_REGON",
+        "PL_KRS",
+        "PL_VEHICLE_REGISTRATION",
+        "UUID",
+    }
+)
+# Typy ogólne: przy tym samym zakresie ustępują konkretnemu typowi (np. numer seryjny).
+GENERIC_TYPES = frozenset({"DOCUMENT_NUMBER"})
+
+
+def _covers(o: RecognizerResult, r: RecognizerResult) -> bool:
+    """Czy wykrycie o zastępuje wykrycie r (r leży w całości w o)."""
+    if o is r or not (o.start <= r.start and r.end <= o.end):
+        return False
+    if (o.end - o.start) == (r.end - r.start):  # ten sam zakres, różne typy
+        return (r.entity_type in GENERIC_TYPES and o.entity_type not in GENERIC_TYPES) or (
+            r.entity_type in SOFT_TYPES and o.entity_type not in SOFT_TYPES
+        )
+    return (
+        o.score >= r.score
+        or o.entity_type == r.entity_type
+        or (r.entity_type in SOFT_TYPES and o.entity_type not in SOFT_TYPES)
+    )
+
+
 def _drop_contained(results: list[RecognizerResult]) -> list[RecognizerResult]:
-    """Usuwa wykrycia leżące w całości wewnątrz innego wykrycia o nie mniejszej pewności.
+    """Usuwa wykrycia leżące w całości wewnątrz innego, dłuższego wykrycia.
 
     Presidio zostawia nakładające się wyniki różnych typów, np. fragment numeru rachunku
     rozpoznany też jako karta płatnicza lub data, albo domenę w adresie e-mail jako URL.
+    Fragment usuwamy, gdy dłuższe wykrycie ma nie mniejszą pewność, jest tego samego typu
+    (np. „Metformin” w „Metformin 500 mg”) albo gdy fragment jest typu „miękkiego”
+    (SOFT_TYPES), a dłuższe wykrycie nie.
     """
     kept = []
     for r in results:
-        covered = any(
-            o is not r
-            and o.start <= r.start
-            and r.end <= o.end
-            and (o.end - o.start) > (r.end - r.start)
-            and o.score >= r.score
-            for o in results
-        )
+        covered = any(_covers(o, r) for o in results)
         if not covered:
             kept.append(r)
     return kept
+
+
+NER_TYPES = frozenset({"PERSON", "LOCATION", "ORGANIZATION", "NRP"})
+# Skróty, w których model NER widzi osobę lub miejsce: „S.A.”, „Sp. z o.o.”, „dr n. med.”…
+_ABBREVIATION = re.compile(r"(?:[A-ZŁŚŻŹĆa-ząćęłńóśźż]{1,4}\.\s?){1,4}(?:[a-ząćęłńóśźż]{1,4}\.?)?")
+
+
+def _is_abbreviation(value: str) -> bool:
+    """Krótki skrót z kropkami (do 3 liter na człon), np. „A.”, „n.”, „S.A.”, „n. med.”."""
+    stripped = value.strip()
+    if not stripped:
+        return True
+    letters = re.sub(r"[\s.]", "", stripped)
+    if len(letters) <= 2 and not any(c.isdigit() for c in letters):
+        return True  # pojedyncza litera lub inicjał bez nazwiska nie jest osobą ani miejscem
+    return "." in stripped and _ABBREVIATION.fullmatch(stripped) is not None
+
+
+def _drop_abbreviations(results: list[RecognizerResult], text: str) -> list[RecognizerResult]:
+    """Odrzuca wykrycia NER (osoba, miejsce, organizacja), które są tylko skrótem."""
+    return [
+        r
+        for r in results
+        if not (r.entity_type in NER_TYPES and _is_abbreviation(text[r.start : r.end]))
+    ]
 
 
 def _to_detection(result: RecognizerResult, text: str) -> Detection:

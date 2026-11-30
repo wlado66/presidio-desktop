@@ -58,6 +58,16 @@ Sposoby anonimizacji:
 Profile tworzy i zmienia administrator. W trybie stanowiskowym robisz to sam na ekranie „Profile
 anonimizacji”. Profile można eksportować i importować jako pliki YAML.
 
+**Dane szczególnej kategorii (art. 9 RODO)** – zdrowie (choroby, leki, kody ICD-10, grupa krwi, wzrost
+i waga), wyznanie, przynależność związkowa i partyjna, orientacja seksualna – są w profilu osobną
+grupą, domyślnie włączoną. Wykrycia z tej grupy sprawdź w przeglądzie: samo słowo (np. nazwa choroby
+w akcie prawnym) nie zawsze dotyczy konkretnej osoby.
+
+**Wykrycia niepewne.** Numer o poprawnym formacie, ale z błędną sumą kontrolną (PESEL, dowód
+osobisty, paszport, karta płatnicza) jest zgłaszany z niższą pewnością i opisem „Niepoprawna suma
+kontrolna”, gdy obok jest słowo podpowiadające (np. „PESEL:”). Taki numer to często literówka
+w piśmie, więc warto go zanonimizować.
+
 ## 4. Tekst
 
 1. Wklej tekst na ekranie **Tekst** i wybierz profil.

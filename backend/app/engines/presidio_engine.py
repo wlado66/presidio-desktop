@@ -101,10 +101,9 @@ class PresidioEngines:
         nlp_engine = provider.create_engine()
         analyzer = AnalyzerEngine(nlp_engine=nlp_engine, supported_languages=self._languages)
         if "pl" in self._languages:
-            from app.recognizers.pl import polish_recognizers
+            from app.recognizers.pl import register_polish
 
-            for recognizer in polish_recognizers():
-                analyzer.registry.add_recognizer(recognizer)
+            register_polish(analyzer)
         anonymizer = AnonymizerEngine()  # type: ignore[no-untyped-call]
         return analyzer, anonymizer, list(self._languages)
 
