@@ -1,6 +1,6 @@
 [project]
 name = "anonimizator"
-version = "0.1.0"
+version = "1.0.0"
 description = "Przyjazna aplikacja Windows 11 do wykrywania i anonimizacji danych osobowych (Presidio)"
 requires-python = ">=3.11,<3.14"
 license = "AGPL-3.0-only"
