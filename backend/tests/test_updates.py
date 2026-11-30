@@ -145,6 +145,20 @@ def test_app_version_matches_pyproject() -> None:
     parse_version(__version__)
 
 
+def test_versions_consistent_across_repository() -> None:
+    """Ta sama wersja w frontendzie i uv.lock, wpis w CHANGELOG.md (z niego opis wydania)."""
+    package = json.loads((ROOT / "frontend" / "package.json").read_text(encoding="utf-8"))
+    assert package["version"] == __version__
+    lock = json.loads((ROOT / "frontend" / "package-lock.json").read_text(encoding="utf-8"))
+    assert lock["version"] == __version__
+    assert lock["packages"][""]["version"] == __version__
+    uv_lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    own = [p for p in uv_lock["package"] if p["name"] == "anonimizator"]
+    assert own and own[0]["version"] == __version__
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert re.search(rf"^## \[{re.escape(__version__)}\]", changelog, re.MULTILINE)
+
+
 def test_parse_checksum_formats() -> None:
     digest = "a" * 64
     assert parse_checksum(f"{digest}  plik.exe\n", "plik.exe") == digest

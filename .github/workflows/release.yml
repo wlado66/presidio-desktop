@@ -1,7 +1,8 @@
 name: Wydanie
 
-# Po wypchnięciu tagu vX.Y.Z: buduje pełny instalator (modele PL i EN, Tesseract), liczy SHA-256,
-# sprawdza cichą instalację i publikuje wydanie GitHub z instalatorem i plikiem .sha256.
+# Po wypchnięciu tagu vX.Y.Z: sprawdza wersje i wpis w CHANGELOG.md, buduje pełny instalator
+# (modele PL i EN, Tesseract), sprawdza limit 2 GiB, liczy SHA-256, sprawdza cichą instalację
+# i publikuje wydanie GitHub (tytuł = tag, opis z CHANGELOG.md) z instalatorem i plikiem .sha256.
 # Aplikacja pobiera z wydania oba pliki i przed uruchomieniem instalatora porównuje sumę.
 # Instrukcja: docs/instalacja-administrator.md, sekcja „Wydanie nowej wersji”.
 on:
@@ -33,10 +34,32 @@ jobs:
           $version = $Matches[1]
           $project = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           $app = (Select-String -Path backend/app/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
-          if ($project -ne $version -or $app -ne $version) {
-            throw "Tag $tag, pyproject.toml $project, backend/app/__init__.py $app – wersje muszą być równe"
+          $frontend = (Get-Content frontend/package.json -Raw | ConvertFrom-Json).version
+          if ($project -ne $version -or $app -ne $version -or $frontend -ne $version) {
+            throw "Tag $tag, pyproject.toml $project, backend/app/__init__.py $app, frontend/package.json $frontend – wersje muszą być równe"
           }
           "version=$version" >> $env:GITHUB_OUTPUT
+
+      # Opis wydania = sekcja „## [X.Y.Z]” z CHANGELOG.md (do następnego nagłówka „## ”).
+      # Sprawdzane przed budowaniem, żeby brak wpisu nie kosztował godziny pracy CI.
+      - name: Lista zmian z CHANGELOG.md
+        id: notes
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $lines = Get-Content CHANGELOG.md -Encoding utf8
+          $start = -1
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match ('^## \[' + [regex]::Escape($version) + '\]')) { $start = $i; break }
+          }
+          if ($start -lt 0) { throw "CHANGELOG.md nie ma sekcji ## [$version]" }
+          $body = @()
+          for ($i = $start + 1; $i -lt $lines.Count -and $lines[$i] -notmatch '^## '; $i++) { $body += $lines[$i] }
+          $text = ($body -join "`n").Trim()
+          if (-not $text) { throw "Sekcja ## [$version] w CHANGELOG.md jest pusta" }
+          $file = Join-Path $env:RUNNER_TEMP "lista-zmian.md"
+          [IO.File]::WriteAllText($file, $text + "`n", [Text.UTF8Encoding]::new($false))
+          Get-Content $file -Encoding utf8
+          "file=$file" >> $env:GITHUB_OUTPUT
 
       - uses: astral-sh/setup-uv@v6
       - run: uv python install 3.12
@@ -79,6 +102,11 @@ jobs:
         run: |
           $setup = Get-ChildItem installer/build/wynik -Filter "Anonimizator-${{ steps.version.outputs.version }}-instalator.exe" | Select-Object -First 1
           if (-not $setup) { throw "Brak instalatora dla wersji ${{ steps.version.outputs.version }}" }
+          # GitHub Releases przyjmuje pliki do 2 GiB; większego nie publikujemy (trzeba zmniejszyć paczkę).
+          $sizeMiB = [math]::Round($setup.Length / 1MB, 1)
+          Write-Host "Rozmiar instalatora: $sizeMiB MiB"
+          "### Instalator: $($setup.Name), $sizeMiB MiB" >> $env:GITHUB_STEP_SUMMARY
+          if ($setup.Length -ge 2GB) { throw "Instalator ma $sizeMiB MiB, limit pliku w GitHub Releases to 2 GiB" }
           $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
           # Format zgodny z sha256sum: „<suma>  <nazwa pliku>”.
           "$hash  $($setup.Name)" | Set-Content -Encoding ascii -NoNewline "$($setup.FullName).sha256"
@@ -100,5 +128,5 @@ jobs:
           $installer = "${{ steps.files.outputs.installer }}"
           gh release create "${{ github.ref_name }}" $installer "$installer.sha256" `
             --verify-tag `
-            --title "Anonimizator ${{ steps.version.outputs.version }}" `
-            --generate-notes
+            --title "${{ github.ref_name }}" `
+            --notes-file "${{ steps.notes.outputs.file }}"

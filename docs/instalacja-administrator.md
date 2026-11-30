@@ -47,26 +47,32 @@ certyfikat z firmowego urzędu certyfikacji (zaufany przez GPO). Instalator jest
 Wydania są publikowane w GitHub Releases repozytorium `wlado66/presidio-desktop`; z nich korzysta
 automatyczna aktualizacja w aplikacji. Wersje według semver (`MAJOR.MINOR.PATCH`).
 
-1. Na gałęzi z PR podnieś numer wersji w **dwóch** miejscach, na tę samą wartość (test
-   `test_app_version_matches_pyproject` pilnuje zgodności):
-   - `pyproject.toml`: `version = "1.2.0"`,
-   - `backend/app/__init__.py`: `__version__ = "1.2.0"`.
-2. Scal PR do `main` i poczekaj, aż CI przejdzie.
-3. Utwórz i wypchnij tag z prefiksem `v`:
+1. Na gałęzi z PR podnieś numer wersji we wszystkich miejscach, na tę samą wartość (testy
+   `test_app_version_matches_pyproject` i `test_versions_consistent_across_repository` pilnują zgodności):
+   - `pyproject.toml`: `version = "1.2.0"` i `uv.lock` (sekcja `name = "anonimizator"`; najprościej
+     `uv lock` po zmianie `pyproject.toml`),
+   - `backend/app/__init__.py`: `__version__ = "1.2.0"`,
+   - `frontend/package.json` i `frontend/package-lock.json` (najprościej
+     `npm version 1.2.0 --no-git-tag-version` w `frontend/`).
+2. Dopisz na górze `CHANGELOG.md` sekcję `## [1.2.0] - RRRR-MM-DD` z krótką listą zmian po polsku.
+   Ta sekcja staje się opisem wydania i jest pokazywana w aplikacji w komunikacie o aktualizacji
+   (bez niej workflow przerywa wydanie przed budowaniem).
+3. Otwórz PR, scal go do `main` i poczekaj, aż CI przejdzie.
+4. Utwórz i wypchnij tag z prefiksem `v` (dwie komendy na aktualnym `main`):
 
    ```bash
    git checkout main && git pull
-   git tag -a v1.2.0 -m "Anonimizator 1.2.0"
+   git tag v1.2.0
    git push origin v1.2.0
    ```
 
-4. Workflow „Wydanie” (`.github/workflows/release.yml`) sprawdza, że tag, `pyproject.toml` i
-   `__version__` mają tę samą wersję, buduje pełny instalator (modele PL i EN, Tesseract), liczy
-   SHA-256, sprawdza cichą instalację i publikuje wydanie z dwoma plikami:
-   `Anonimizator-1.2.0-instalator.exe` i `Anonimizator-1.2.0-instalator.exe.sha256`. Lista zmian
-   jest tworzona automatycznie z tytułów PR; można ją potem poprawić na stronie wydania (aplikacja
-   pokazuje ją w komunikacie o aktualizacji).
-5. Sprawdź wydanie na stronie Releases. Wydania oznaczone jako „pre-release” i szkice nie są
+5. Workflow „Wydanie” (`.github/workflows/release.yml`) sprawdza, że tag, `pyproject.toml`,
+   `__version__` i `frontend/package.json` mają tę samą wersję i że jest wpis w `CHANGELOG.md`, buduje
+   pełny instalator (modele PL i EN, Tesseract), sprawdza limit 2 GiB na plik wydania, liczy SHA-256,
+   sprawdza cichą instalację i publikuje wydanie o nazwie z tagu (`v1.2.0`) z dwoma plikami:
+   `Anonimizator-1.2.0-instalator.exe` i `Anonimizator-1.2.0-instalator.exe.sha256`
+   (format `<suma>  <nazwa pliku>`, jak `sha256sum`). Budowanie trwa ok. godziny.
+6. Sprawdź wydanie na stronie Releases. Wydania oznaczone jako „pre-release” i szkice nie są
    proponowane do aktualizacji.
 
 Nazw plików nie zmieniaj ręcznie: aplikacja szuka instalatora `Anonimizator-<wersja>-instalator.exe`

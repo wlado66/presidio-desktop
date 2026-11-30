@@ -15,7 +15,7 @@ Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
 - Przy starcie (w tle) backend pyta `api.github.com` o najnowsze wydanie (`backend/app/updates/service.py`), porównuje wersję semver z `app.__version__` i pokazuje administratorowi komunikat z listą zmian. Brak sieci albo błąd GitHuba: ciche pominięcie. Wysyłane jest wyłącznie zapytanie o wersję.
 - „Pobierz i zainstaluj”: instalator i plik `.sha256` z wydania (tylko adresy `github.com` / `*.githubusercontent.com`), porównanie SHA-256, przy niezgodności przerwanie. Stanowisko: instrukcja SmartScreen, zamknięcie okna i uruchomienie instalatora (`desktop/launcher.py`, ponowna kontrola sumy). Serwer: instalator zapisany w katalogu danych, komunikat tylko dla `Presidio-Admins`.
 - Instalator rozpoznaje aktualizację i nie nadpisuje `anonimizator.env` ani danych (CI sprawdza to w workflow „Instalator”).
-- Wydanie: tag `vX.Y.Z` uruchamia `.github/workflows/release.yml` (budowanie, SHA-256, publikacja). Opis: [docs/instalacja-administrator.md](docs/instalacja-administrator.md), „Wydanie nowej wersji”.
+- Lista zmian: [CHANGELOG.md](CHANGELOG.md). Wydanie: tag `vX.Y.Z` uruchamia `.github/workflows/release.yml` (budowanie, SHA-256, publikacja). Opis: [docs/instalacja-administrator.md](docs/instalacja-administrator.md), „Wydanie nowej wersji”.
 
 ## Po etapie 7: przegląd wykryć (PR #9)
 

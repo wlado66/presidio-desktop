@@ -1,0 +1,24 @@
+# Lista zmian
+
+Format: każda wersja ma sekcję `## [X.Y.Z] - RRRR-MM-DD`. Treść sekcji staje się opisem wydania
+w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
+
+## [1.0.0] - 2026-11-30
+
+Pierwsze wydanie publiczne.
+
+- Wykrywanie i anonimizacja danych osobowych w tekście, na bazie bibliotek Presidio, z polskimi
+  rozpoznawaczami: PESEL, NIP, REGON, dowód osobisty, paszport, KRS, rachunek bankowy (NRB/IBAN),
+  telefon, kod pocztowy, numer rejestracyjny, prawo jazdy.
+- Dokumenty: DOCX, XLSX, TXT, CSV, PDF tekstowe (prawdziwa redakcja, wynik przeszukiwalny), skany PDF
+  i obrazy (zamalowanie i OCR Tesseract `pol`+`eng`), paczki `.zipx` z Legislatora.
+- Przegląd wykryć przed eksportem: zaznaczanie i odznaczanie, ręczne dodawanie fragmentów.
+- Oryginał nigdy nie jest zmieniany: praca na pliku roboczym, eksport do osobnego pliku
+  `<nazwa>_zanonimizowany` bez metadanych, opcjonalny raport CSV.
+- Przypis o wyłączeniu jawności (art. 5 i art. 8 ust. 5 UDIP) lub własny przypis przy eksporcie.
+- Praca wsadowa na folderach, dane tabelaryczne (kolumna → operator), deanonimizacja (szyfrowanie AES).
+- Profile ustawień (import/eksport YAML), własne rozpoznawacze i listy wykluczeń.
+- Dwa tryby z jednego instalatora: stanowisko (w pełni offline) i serwer w sieci LAN
+  (HTTPS, logowanie Active Directory, role, dziennik audytu).
+- Interfejs po polsku i angielsku, motyw jasny i ciemny.
+- Automatyczne sprawdzanie aktualizacji w GitHub Releases (można wyłączyć), z kontrolą sumy SHA-256.
