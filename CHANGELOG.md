@@ -3,6 +3,15 @@
 Format: każda wersja ma sekcję `## [X.Y.Z] - RRRR-MM-DD`. Treść sekcji staje się opisem wydania
 w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
 
+## [Nieopublikowane]
+
+- Ręczna korekta wykryć w podglądzie (Tekst, Dokumenty, Dane tabelaryczne): menu podręczne
+  „Anonimizuj jako…” (także wszystkie wystąpienia), usuwanie, zmiana typu i zakresu, „Usuń wszystkie
+  takie same”, „Dodaj do profilu” (zawsze anonimizuj / ignoruj).
+- Cofnij/Ponów (Ctrl+Z / Ctrl+Y) dla wszystkich ręcznych zmian.
+- PDF i obrazy: podgląd stron, zaznaczanie prostokątów do zaczernienia i usuwanie błędnych ramek.
+- Ręczne zmiany w dzienniku audytu (kto, co, kiedy, liczby wg typu – bez treści) i w pliku roboczym.
+
 ## [1.0.1] - 2026-11-30
 
 Poprawka błędu.

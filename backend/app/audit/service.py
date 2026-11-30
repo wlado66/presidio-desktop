@@ -6,12 +6,14 @@ import logging
 from collections import Counter
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
+from typing import get_args
 
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.models import AuditEntry
+from app.workspace.models import ManualAction
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +27,8 @@ OPERATIONS = (
     "analyze_table",
     "export_table",
     "deanonymize",
+    # ręczne zmiany w przeglądzie (Tekst, Dokumenty, Dane tabelaryczne): manual_<akcja>
+    *(f"manual_{a}" for a in get_args(ManualAction)),
 )
 
 

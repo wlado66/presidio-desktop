@@ -26,7 +26,15 @@ import pymupdf
 from PIL import Image, ImageDraw
 
 from app.documents import ocr
-from app.documents.base import DocumentHandler, Segment, Span, UnsupportedFormatError
+from app.documents.base import (
+    Box,
+    DocumentHandler,
+    PageView,
+    PageWord,
+    Segment,
+    Span,
+    UnsupportedFormatError,
+)
 
 MIN_TEXT_CHARS = 20  # mniej znaków na stronie z obrazem = skan
 FILL = (0, 0, 0)
@@ -108,6 +116,51 @@ def _line_rects(chars: list[Any], start: int, end: int) -> list[Any]:
     return shrunk
 
 
+def _text_words(text: str, chars: list[Any], width: float, height: float) -> list[PageWord]:
+    """Słowa strony tekstowej (ciągi znaków bez odstępów) z ramkami jako ułamki strony."""
+    words: list[PageWord] = []
+    start: int | None = None
+    for i in range(len(text) + 1):
+        boundary = i == len(text) or text[i].isspace() or chars[i] is None
+        if boundary:
+            if start is not None:
+                rects = [chars[j] for j in range(start, i) if chars[j] is not None]
+                if rects:
+                    box = pymupdf.Rect(rects[0])
+                    for r in rects[1:]:
+                        box |= r
+                    words.append(PageWord(start, i, _fraction(box, width, height)))
+            start = None
+        elif start is None:
+            start = i
+    return words
+
+
+def _fraction(rect: Any, width: float, height: float) -> Box:
+    return (
+        max(rect.x0 / width, 0.0),
+        max(rect.y0 / height, 0.0),
+        min(rect.x1 / width, 1.0),
+        min(rect.y1 / height, 1.0),
+    )
+
+
+def _ocr_words(spans: list[tuple[int, int, ocr.OcrWord]], size: tuple[int, int]) -> list[PageWord]:
+    w, h = size
+    return [
+        PageWord(a, b, (word.x0 / w, word.y0 / h, min(word.x1 / w, 1.0), min(word.y1 / h, 1.0)))
+        for a, b, word in spans
+    ]
+
+
+def _png(image: Image.Image, max_px: int) -> bytes:
+    image = image.copy()
+    image.thumbnail((max_px, max_px))
+    buf = io.BytesIO()
+    image.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
 class PdfHandler(DocumentHandler):
     extensions = (".pdf",)
 
@@ -163,6 +216,40 @@ class PdfHandler(DocumentHandler):
                 out.append("Załączniki i adnotacje PDF zostaną usunięte z eksportu.")
         return out
 
+    def pages(self, source: Path) -> list[PageView]:
+        views: list[PageView] = []
+        with self._open(source) as doc:
+            for n, page in enumerate(doc):
+                info = self._page(page)
+                width, height = page.rect.width, page.rect.height
+                if info.kind == "text":
+                    words = _text_words(info.text, info.chars, width, height)
+                elif info.kind == "scan":
+                    size = (round(width / info.scale), round(height / info.scale))
+                    words = _ocr_words(info.spans, size)
+                else:
+                    words = []
+                has_text = info.kind != "empty" and bool(info.text.strip())
+                views.append(
+                    PageView(
+                        index=n,
+                        label=f"Strona {n + 1}" + (" (skan, OCR)" if info.kind == "scan" else ""),
+                        width=width,
+                        height=height,
+                        segment_id=f"p{n}" if has_text else None,
+                        words=words,
+                    )
+                )
+        return views
+
+    def render_page(self, source: Path, index: int, max_px: int) -> bytes:
+        with self._open(source) as doc:
+            if not 0 <= index < doc.page_count:
+                raise UnsupportedFormatError("Nie ma takiej strony.")
+            page = doc[index]
+            dpi = max(36, min(200, int(72 * max_px / max(page.rect.width, page.rect.height))))
+            return _png(_render(page, dpi), max_px)
+
     @staticmethod
     def _page_kind(page: Any) -> str:
         return _kind(page, _text_page(page)[0])
@@ -183,8 +270,13 @@ class PdfHandler(DocumentHandler):
         target: Path,
         replacements: dict[str, str],
         spans: dict[str, list[Span]],
+        regions: dict[int, list[Box]] | None = None,
     ) -> dict[str, str]:
         """Każda strona skanu dostaje warstwę tekstu z OCR, także strona bez redakcji.
+
+        `regions`: ręcznie zaznaczone prostokąty (ułamki strony). Na stronie tekstowej to
+        prawdziwa redakcja (usuwa tekst i piksele pod prostokątem), na skanie zamalowanie
+        obrazu przed OCR.
 
         Zwraca tekst warstwy OCR stron skanu bez redakcji (id segmentu → tekst), żeby
         eksport mógł sprawdzić, czy nie ma w nim danych pominiętych w przeglądzie.
@@ -195,13 +287,20 @@ class PdfHandler(DocumentHandler):
             scanned: dict[int, bytes] = {}
             for n, page in enumerate(doc):
                 ranges = spans.get(f"p{n}", [])
-                if not ranges:
+                boxes = (regions or {}).get(n, [])
+                if not ranges and not boxes:
                     if self._page_kind(page) == "scan":
                         scanned[n] = ocr.image_to_pdf(_render(page, self.dpi), self.dpi)
                         with pymupdf.open(stream=scanned[n], filetype="pdf") as layer:
                             unredacted[f"p{n}"] = layer[0].get_text()
                     continue
-                info = self._page(page)
+                info = self._page(page) if ranges else _Page(self._page_kind(page), "", [], [], 1.0)
+                if info.kind != "scan":  # strona tekstowa lub pusta: redakcja prostokątów
+                    for x0, y0, x1, y1 in boxes:
+                        w, h = page.rect.width, page.rect.height
+                        page.add_redact_annot(
+                            pymupdf.Rect(x0 * w, y0 * h, x1 * w, y1 * h), fill=FILL
+                        )
                 if info.kind == "text":
                     for start, end, label in ranges:
                         for i, rect in enumerate(_line_rects(info.chars, start, end)):
@@ -219,6 +318,7 @@ class PdfHandler(DocumentHandler):
                     for start, end, _ in ranges:
                         for x0, y0, x1, y1 in ocr.boxes_for_range(info.spans, start, end):
                             draw.rectangle((x0 - 2, y0 - 2, x1 + 2, y1 + 2), fill=FILL)
+                    _draw_boxes(draw, boxes, image.size)
                     scanned[n] = ocr.image_to_pdf(image, self.dpi)
             for page in doc:
                 page.apply_redactions(
@@ -286,6 +386,13 @@ class PdfHandler(DocumentHandler):
             texts += [str(v) for v in (pdf.metadata or {}).values()]
             texts += [page.extract_text() or "" for page in pdf.pages]
         return "\n".join(texts)
+
+
+def _draw_boxes(draw: ImageDraw.ImageDraw, boxes: list[Box], size: tuple[int, int]) -> None:
+    """Zamalowuje ręczne prostokąty (ułamki obrazu) na obrazie strony lub klatki."""
+    w, h = size
+    for x0, y0, x1, y1 in boxes:
+        draw.rectangle((x0 * w, y0 * h, x1 * w, y1 * h), fill=FILL)
 
 
 def _escape(text: str) -> str:

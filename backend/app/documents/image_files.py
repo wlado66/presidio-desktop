@@ -7,8 +7,15 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageSequence
 
 from app.documents import ocr
-from app.documents.base import DocumentHandler, Segment, Span, UnsupportedFormatError
-from app.documents.pdf_redact import _changed_ranges
+from app.documents.base import (
+    Box,
+    DocumentHandler,
+    PageView,
+    Segment,
+    Span,
+    UnsupportedFormatError,
+)
+from app.documents.pdf_redact import _changed_ranges, _draw_boxes, _ocr_words, _png
 
 FILL = (0, 0, 0)
 
@@ -37,6 +44,30 @@ class ImageHandler(DocumentHandler):
     def warnings(self, source: Path) -> list[str]:
         return ["Tekst odczytano przez OCR. Sprawdź obraz także wzrokowo (np. podpisy, twarze)."]
 
+    def pages(self, source: Path) -> list[PageView]:
+        frames = _frames(source)
+        views = []
+        for n, frame in enumerate(frames):
+            text, spans = ocr.build_text(ocr.ocr_words(frame))
+            label = "Obraz" if len(frames) == 1 else f"Strona {n + 1}"
+            views.append(
+                PageView(
+                    index=n,
+                    label=label,
+                    width=float(frame.width),
+                    height=float(frame.height),
+                    segment_id=f"f{n}" if text.strip() else None,
+                    words=_ocr_words(spans, frame.size),
+                )
+            )
+        return views
+
+    def render_page(self, source: Path, index: int, max_px: int) -> bytes:
+        frames = _frames(source)
+        if not 0 <= index < len(frames):
+            raise UnsupportedFormatError("Nie ma takiej strony.")
+        return _png(frames[index], max_px)
+
     def write(self, source: Path, target: Path, replacements: dict[str, str]) -> None:
         spans: dict[str, list[Span]] = {}
         for n, frame in enumerate(_frames(source)):
@@ -52,6 +83,7 @@ class ImageHandler(DocumentHandler):
         target: Path,
         replacements: dict[str, str],
         spans: dict[str, list[Span]],
+        regions: dict[int, list[Box]] | None = None,
     ) -> dict[str, str]:
         frames = _frames(source)
         out: list[Image.Image] = []
@@ -63,6 +95,7 @@ class ImageHandler(DocumentHandler):
                 for start, end, _ in ranges:
                     for x0, y0, x1, y1 in ocr.boxes_for_range(words, start, end):
                         draw.rectangle((x0 - 2, y0 - 2, x1 + 2, y1 + 2), fill=FILL)
+            _draw_boxes(ImageDraw.Draw(frame), (regions or {}).get(n, []), frame.size)
             # Nowy obraz z samych pikseli: bez EXIF, XMP, komentarzy i miniatur.
             out.append(Image.frombytes("RGB", frame.size, frame.tobytes()))
         fmt = {".jpg": "JPEG", ".jpeg": "JPEG", ".tif": "TIFF", ".tiff": "TIFF"}.get(

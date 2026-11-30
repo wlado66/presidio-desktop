@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 Span = tuple[int, int, str]  # [początek, koniec) w tekście segmentu + tekst zastępczy
+Box = tuple[float, float, float, float]  # x0, y0, x1, y1 jako ułamki szerokości/wysokości strony
 
 
 class UnsupportedFormatError(ValueError):
@@ -24,6 +25,27 @@ class Segment:
     id: str
     location: str
     text: str
+
+
+@dataclass(frozen=True)
+class PageWord:
+    """Słowo na stronie: zakres w tekście segmentu i ramka (ułamki strony)."""
+
+    start: int
+    end: int
+    box: Box
+
+
+@dataclass(frozen=True)
+class PageView:
+    """Strona PDF albo klatka obrazu do podglądu z zaznaczaniem prostokątów."""
+
+    index: int
+    label: str
+    width: float  # proporcje strony (punkty PDF albo piksele obrazu)
+    height: float
+    segment_id: str | None  # segment z tekstem tej strony (None: strona bez tekstu)
+    words: list[PageWord]
 
 
 class DocumentHandler(ABC):
@@ -51,17 +73,27 @@ class DocumentHandler(ABC):
         target: Path,
         replacements: dict[str, str],
         spans: dict[str, list[Span]],
+        regions: dict[int, list[Box]] | None = None,
     ) -> dict[str, str]:
         """Zapis, gdy znane są dokładne zakresy wykryć (początek, koniec, tekst zastępczy).
 
-        Formaty z redakcją (PDF, obrazy) zakrywają dokładnie te zakresy; pozostałe
-        używają pełnego nowego tekstu segmentu.
+        Formaty z redakcją (PDF, obrazy) zakrywają dokładnie te zakresy oraz ręcznie
+        zaznaczone prostokąty `regions` (numer strony → ramki); pozostałe formaty używają
+        pełnego nowego tekstu segmentu i nie mają stron.
 
         Zwraca tekst dodany do eksportu przez OCR na fragmentach bez redakcji
         (id segmentu → tekst warstwy), do kontroli wykryć przed wydaniem eksportu.
         """
         self.write(source, target, replacements)
         return {}
+
+    def pages(self, source: Path) -> list[PageView]:
+        """Strony do podglądu z prostokątami (PDF, obrazy). Inne formaty: brak stron."""
+        return []
+
+    def render_page(self, source: Path, index: int, max_px: int) -> bytes:
+        """Obraz PNG strony do podglądu (dłuższy bok najwyżej `max_px` pikseli)."""
+        raise UnsupportedFormatError("Ten format nie ma podglądu stron.")
 
     def append_note(self, path: Path, lines: list[str]) -> bool:
         """Dopisuje przypis do gotowego eksportu (plik aplikacji, nie oryginał).

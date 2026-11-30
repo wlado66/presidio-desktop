@@ -14,6 +14,7 @@ from app.profiles import service as profiles
 from app.profiles.schemas import ProfileData
 from app.text import service
 from app.text.service import AnonymizeResult, Detection
+from app.workspace.models import ManualAction
 
 router = APIRouter(prefix="/api", tags=["text"])
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -91,3 +92,19 @@ def anonymize_text(
     counts = audit.count_types(d.entity_type for d in service.active(req.detections))
     audit.record(request.app.state.db.sessionmaker, owner, "anonymize_text", None, counts)
     return result
+
+
+class ManualLogRequest(BaseModel):
+    """Ręczna zmiana na ekranie Tekst (stan tylko w przeglądarce): wpis do dziennika."""
+
+    action: ManualAction
+    entity_types: list[str] = Field(default_factory=list, max_length=10_000)
+
+
+@router.post("/text/manual", status_code=204)
+def log_manual_change(
+    req: ManualLogRequest, request: Request, owner: Annotated[str, Depends(get_owner)]
+) -> None:
+    """Kto, co, kiedy i ile wykryć wg typu; bez treści tekstu."""
+    counts = audit.count_types(e[:64] for e in req.entity_types)
+    audit.record(request.app.state.db.sessionmaker, owner, f"manual_{req.action}", None, counts)

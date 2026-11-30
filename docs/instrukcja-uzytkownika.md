@@ -63,7 +63,8 @@ anonimizacji”. Profile można eksportować i importować jako pliki YAML.
 1. Wklej tekst na ekranie **Tekst** i wybierz profil.
 2. Kliknij „Wykryj dane osobowe”. Wykryte dane są podświetlone kolorami; po kliknięciu widać rodzaj danych i pewność.
 3. Na liście wykryć odznacz błędne wykrycia (zostają na liście, ale nie są anonimizowane) albo usuń je
-   ikoną kosza. Pominięty fragment zaznacz myszą, wybierz rodzaj danych i kliknij „Dodaj”.
+   ikoną kosza. Pominięty fragment zaznacz myszą w podglądzie i kliknij prawym przyciskiem (albo
+   Shift+F10): „Anonimizuj jako…” albo „Anonimizuj wszystkie wystąpienia jako…” (rozdział 5.1).
 4. Kliknij „Anonimizuj” i skopiuj wynik.
 
 ## 5. Dokumenty
@@ -77,11 +78,33 @@ archiwa ZIP oraz paczki `.zipx` z Legislatora.
    fragment, miejsce (strona, akapit, arkusz) i pewność. Odznacz te, których nie chcesz anonimizować.
    „Zaznacz wszystkie” i „Odznacz wszystkie” działają na wszystkie wykrycia albo tylko na typ
    wybrany w filtrze „Typ danych”. Pozycje „Powtórzenie w pliku” to inne wystąpienia już wykrytej
-   wartości. Fragment, którego aplikacja nie wykryła, zaznacz myszą w podglądzie poniżej listy,
-   wybierz rodzaj danych i kliknij „Dodaj”. Wybór zapisuje się w pliku roboczym: zostaje po
-   przełączeniu na inny plik i po odświeżeniu okna. Eksport obejmuje tylko zaznaczone wykrycia
-   i ręczne dodatki.
+   wartości. Fragment, którego aplikacja nie wykryła, oznacz ręcznie (rozdział 5.1). Wybór zapisuje
+   się w pliku roboczym: zostaje po przełączeniu na inny plik i po odświeżeniu okna. Eksport obejmuje
+   tylko zaznaczone wykrycia i ręczne poprawki.
 4. Kliknij „Eksportuj zanonimizowany plik”. Na stanowisku wybierz folder docelowy, na serwerze plik pobierze przeglądarka.
+
+### 5.1. Ręczna korekta wykryć
+
+- **Dodanie**: zaznacz fragment myszą w podglądzie i kliknij prawym przyciskiem (z klawiatury:
+  Shift+F10 albo klawisz menu). „Anonimizuj jako…” oznacza ten jeden fragment, „Anonimizuj wszystkie
+  wystąpienia jako…” – każde wystąpienie tego tekstu w dokumencie (np. login, nazwa firmy). Typy
+  szybkie: Osoba, PESEL, Adres, Numer dokumentu, Inne; pozostałe w „Więcej typów…”. Fragment
+  dostaje oznaczenie „ręcznie”.
+- **Poprawa wykrycia**: kliknij podświetlenie. Menu: „Usuń wykrycie”, „Zmień typ”, „Popraw zakres”
+  (rozszerz do granic słów, o słowo w lewo/prawo, skróć o pierwsze/ostatnie słowo), „Zastosuj do
+  wszystkich wystąpień”, „Usuń wszystkie takie same w dokumencie”.
+- **Dodaj do profilu**: z tego samego menu fraza trafia do listy „zawsze anonimizuj” albo „zawsze
+  ignoruj” bieżącego profilu (działa od następnej analizy). Profil wbudowany najpierw skopiuj.
+- **Cofnij / Ponów**: przyciski nad podglądem albo Ctrl+Z i Ctrl+Y. Obejmują wszystkie ręczne zmiany,
+  także zaznaczanie na liście wykryć i prostokąty.
+- **PDF i obrazy**: pod podglądem tekstu jest podgląd stron. Przeciągnij myszą po stronie, żeby
+  zaznaczyć prostokąt do zaczernienia (np. podpis, pieczątka, zdjęcie). Kliknij ramkę, żeby ją usunąć:
+  czarna ramka to obszar zaznaczony ręcznie, kolorowa – wykrycie (usunięcie ramki usuwa wykrycie).
+  Na PDF z warstwą tekstu prostokąt usuwa także tekst pod nim.
+
+Ręczne zmiany są zapisywane w pliku roboczym (oryginał się nie zmienia) i uwzględniane w eksporcie,
+kontroli przypisu i szyfrowaniu (klucz deanonimizacji). Dziennik zapisuje, kto, co i kiedy zmienił
+oraz liczby wg typu danych, bez treści.
 
 Jak wygląda wynik:
 
@@ -126,7 +149,9 @@ publikacją; w razie wątpliwości otwórz plik na ekranie **Dokumenty**.
 **Dane tabelaryczne** (CSV, XLSX): aplikacja rozpoznaje kolumny z danymi osobowymi po zawartości i po
 nagłówkach („PESEL”, „Nazwisko”, „Telefon”…). Dla każdej kolumny wybierasz rodzaj danych i sposób
 anonimizacji, a podgląd pokazuje pierwsze wiersze przed i po. Kolumny z danymi jawnymi („Znak sprawy”,
-„Kwota”) nie są proponowane, ale możesz je dodać.
+„Kwota”) nie są proponowane, ale możesz je dodać. Fragment komórki (np. login w kolumnie „Uwagi”)
+zaznacz w podglądzie „przed” i kliknij prawym przyciskiem: zostanie zanonimizowany w każdej komórce
+tabeli. Lista takich fragmentów jest pod podglądem; działa tam też Cofnij/Ponów.
 
 ## 8. Deanonimizacja
 

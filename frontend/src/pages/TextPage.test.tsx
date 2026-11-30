@@ -136,3 +136,41 @@ test('komunikat, gdy silnik się uruchamia', async () => {
     await screen.findByText('Silnik jeszcze się uruchamia. Spróbuj za chwilę.'),
   ).toBeInTheDocument();
 });
+
+test('menu podręczne, cofnij/ponów i dziennik ręcznych zmian (bez treści)', async () => {
+  const fetchMock = setup({ 'POST /api/text/manual': () => new Response(null, { status: 204 }) });
+  await analyze();
+  // prawy przycisk na zaznaczonym „PESEL” → „Anonimizuj jako…” → „Inne”
+  const box = screen.getByLabelText(/Podgląd z wykryciami/);
+  const range = document.createRange();
+  range.setStart(box.firstChild!, 0);
+  range.setEnd(box.firstChild!, 5);
+  window.getSelection()!.removeAllRanges();
+  window.getSelection()!.addRange(range);
+  fireEvent.contextMenu(box, { clientX: 5, clientY: 5 });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Anonimizuj jako…' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Inne' }));
+  expect(await screen.findByText('Lista wykryć (3)')).toBeInTheDocument();
+  expect(document.querySelector('mark[data-entity="OTHER"]')).toHaveTextContent('PESEL');
+
+  // kliknięcie podświetlenia → „Usuń wykrycie”
+  fireEvent.click(document.querySelector('mark[data-entity="EMAIL_ADDRESS"]')!);
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Usuń wykrycie' }));
+  expect(await screen.findByText('Lista wykryć (2)')).toBeInTheDocument();
+
+  fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+  expect(await screen.findByText('Lista wykryć (3)')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Ponów' }));
+  expect(await screen.findByText('Lista wykryć (2)')).toBeInTheDocument();
+
+  const logs = fetchMock.mock.calls
+    .filter(([u]) => String(u).endsWith('/api/text/manual'))
+    .map(([, i]) => JSON.parse(String(i!.body)));
+  expect(logs).toEqual([
+    { action: 'add', entity_types: ['OTHER'] },
+    { action: 'remove', entity_types: ['EMAIL_ADDRESS'] },
+    { action: 'undo', entity_types: ['EMAIL_ADDRESS'] },
+    { action: 'redo', entity_types: ['EMAIL_ADDRESS'] },
+  ]);
+  expect(JSON.stringify(logs)).not.toContain('jan@example.com');
+});

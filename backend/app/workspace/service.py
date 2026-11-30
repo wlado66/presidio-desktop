@@ -14,6 +14,7 @@ import re
 import threading
 import time
 import uuid
+from collections import Counter
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -22,13 +23,22 @@ from typing import Any
 from presidio_analyzer import AnalyzerEngine
 from presidio_anonymizer import AnonymizerEngine
 
-from app.documents.base import Span
+from app.documents.base import Box, PageView, Span
 from app.documents.footnote import note_file_name
 from app.documents.registry import handler_for
 from app.profiles.schemas import ProfileData
 from app.text import service as text_service
 from app.workspace import files
-from app.workspace.models import ExportInfo, SegmentState, WorkItem, WorkItemSummary, now
+from app.workspace.models import (
+    ExportInfo,
+    ManualAction,
+    ManualChange,
+    Region,
+    SegmentState,
+    WorkItem,
+    WorkItemSummary,
+    now,
+)
 from app.workspace.ocr_check import RECOGNIZER, check_layers
 
 STATE_FILE = "stan.json"
@@ -110,6 +120,27 @@ def propagate_detections(segments: list[SegmentState]) -> int:
             added += 1
         seg.detections.sort(key=lambda d: d.start)
     return added
+
+
+def review_changes(
+    old: list[text_service.Detection], new: list[text_service.Detection]
+) -> dict[str, int]:
+    """Liczba zmienionych wykryć wg typu (dodane, usunięte, zaznaczone/odznaczone). Bez wartości.
+
+    Zmiana typu lub zakresu liczy się jako usunięcie i dodanie.
+    """
+
+    def keys(detections: list[text_service.Detection]) -> dict[tuple[int, int, str], bool]:
+        return {(d.start, d.end, d.entity_type): d.excluded for d in detections}
+
+    before, after = keys(old), keys(new)
+    counts: Counter[str] = Counter()
+    for _, _, entity in before.keys() ^ after.keys():
+        counts[entity] += 1
+    for k in before.keys() & after.keys():
+        if before[k] != after[k]:
+            counts[k[2]] += 1
+    return dict(counts)
 
 
 def _read_retry(path: Path) -> str:
@@ -332,6 +363,55 @@ class Workspace:
             self.save(item)
             return item
 
+    def set_review(
+        self,
+        item_id: str,
+        owner: str,
+        action: ManualAction,
+        segments: dict[str, list[text_service.Detection]],
+        regions: list[Region] | None = None,
+        user: str | None = None,
+    ) -> tuple[WorkItem, dict[str, int]]:
+        """Zapis ręcznych zmian przeglądu: wykrycia wielu fragmentów naraz i prostokąty.
+
+        Zwraca plik roboczy i liczby zmian wg typu (do dziennika audytu). Wpis o zmianie
+        (kto, co, kiedy, liczby) trafia też do stan.json; wartości danych nie są zapisywane.
+        """
+        with self.lock(item_id):
+            item = self.get(item_id, owner)
+            by_id = {s.id: s for s in item.segments}
+            counts: dict[str, int] = {}
+            for segment_id, detections in segments.items():
+                segment = by_id.get(segment_id)
+                if segment is None:
+                    raise WorkspaceError("Nie znaleziono fragmentu dokumentu.", 404)
+                for d in detections:
+                    if d.end > len(segment.text) or d.start >= d.end:
+                        raise WorkspaceError("Zakres wykrycia wykracza poza fragment.", 422)
+                    d.text = segment.text[d.start : d.end]
+                for entity, n in review_changes(segment.detections, detections).items():
+                    counts[entity] = counts.get(entity, 0) + n
+                segment.detections = sorted(detections, key=lambda d: (d.start, d.end))
+            if regions is not None:
+                if regions and not handler_for(self.copy_path(item)).pages(self.copy_path(item)):
+                    raise WorkspaceError("Prostokąty można zaznaczać tylko w PDF i obrazach.", 422)
+                old = {r.model_dump_json() for r in item.regions}
+                new = {r.model_dump_json() for r in regions}
+                if old ^ new:
+                    counts["MANUAL_AREA"] = len(old ^ new)
+                item.regions = regions
+            item.manual_log.append(ManualChange(user=user or owner, action=action, counts=counts))
+            self.save(item)
+            return item, counts
+
+    def pages(self, item: WorkItem) -> list[PageView]:
+        copy = self.copy_path(item)
+        return handler_for(copy).pages(copy)
+
+    def page_image(self, item: WorkItem, index: int, max_px: int = 1400) -> bytes:
+        copy = self.copy_path(item)
+        return handler_for(copy).render_page(copy, index, max_px)
+
     def set_included(
         self, item_id: str, owner: str, included: bool, entity_types: list[str] | None = None
     ) -> WorkItem:
@@ -393,8 +473,12 @@ class Workspace:
         if suffix:
             name = str(Path(name).with_suffix(suffix))
 
+        regions: dict[int, list[Box]] = {}
+        for r in item.regions:
+            regions.setdefault(r.page, []).append((r.x0, r.y0, r.x1, r.y1))
+
         def write(local: Path) -> set[str]:
-            layers = handler.write_spans(copy, local, replacements, spans)
+            layers = handler.write_spans(copy, local, replacements, spans, regions)
             found = self._review_ocr_layers(item, layers, analyzer, profile) if layers else 0
             if found:
                 local.unlink(missing_ok=True)  # nie wydajemy eksportu z nieprzejrzanym tekstem

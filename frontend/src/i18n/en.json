@@ -61,7 +61,12 @@
     "PL_POSTAL_CODE": "PL postal code",
     "PL_VEHICLE_REGISTRATION": "PL vehicle plate",
     "PL_DRIVER_LICENSE": "PL driving licence",
-    "DENY_LIST": "Deny list"
+    "DENY_LIST": "Deny list",
+    "ADDRESS": "Address",
+    "DOCUMENT_NUMBER": "Act / document number",
+    "OTHER": "Other",
+    "MANUAL_AREA": "Manually marked area",
+    "USER_LOGIN": "User login (AD)"
   },
   "operator": {
     "replace": "Replace with label",
@@ -130,7 +135,46 @@
     "selected_count": "Selected for anonymization: {{selected}} of {{total}}",
     "excluded": "deselected – will not be anonymized",
     "manual_hint": "Something missing? Select a fragment in the preview below with the mouse and choose a data type.",
-    "export_only_selected": "The export will include only selected detections and manual additions."
+    "export_only_selected": "The export will include only selected detections and manual additions.",
+    "undo": "Undo",
+    "redo": "Redo",
+    "undo_hint": "Undo manual change (Ctrl+Z)",
+    "redo_hint": "Redo (Ctrl+Y)",
+    "manual_hint2": "Select text with the mouse and right-click (or Shift+F10) to mark it. Click a highlight to remove it or change its type or range. Ctrl+Z undoes, Ctrl+Y redoes.",
+    "profile_added_allow": "Added “{{phrase}}” to the ignore list of profile “{{profile}}”. It applies from the next analysis.",
+    "profile_added_deny": "Added “{{phrase}}” to the always-anonymize list of profile “{{profile}}”. It applies from the next analysis.",
+    "profile_builtin": "Profile “{{profile}}” is built in. Create a copy in Profiles to add phrases.",
+    "menu": {
+      "hint": "Preview with detections: select text and open the menu (right-click or Shift+F10)",
+      "anonymize_as": "Anonymize as…",
+      "anonymize_all_as": "Anonymize all occurrences as…",
+      "more_types": "More types…",
+      "remove": "Remove detection",
+      "change_type": "Change type",
+      "resize": "Adjust range",
+      "to_words": "Extend to word boundaries",
+      "extend_left": "Extend by a word to the left",
+      "extend_right": "Extend by a word to the right",
+      "shrink_left": "Shorten by the first word",
+      "shrink_right": "Shorten by the last word",
+      "apply_all": "Apply to all occurrences",
+      "remove_all": "Remove all identical in document",
+      "profile": "Add to profile",
+      "profile_deny": "Always anonymize this phrase",
+      "profile_allow": "Always ignore this phrase"
+    },
+    "pages": {
+      "title": "Pages: blacking out areas",
+      "hint": "Drag on the page to mark a rectangle to black out (e.g. signature, stamp, photo). Click a frame to remove it.",
+      "page": "Page {{n}} of {{total}}",
+      "prev": "Previous page",
+      "next": "Next page",
+      "remove_area": "Remove marked area",
+      "remove_detection": "Remove frame (do not black out this detection)",
+      "areas": "Manual areas: {{count}}",
+      "loading": "Loading page preview…",
+      "image_alt": "Preview of page {{n}}"
+    }
   },
   "profiles": {
     "list": "Profiles",
@@ -280,7 +324,11 @@
     "show_after": "Show preview after",
     "show_before": "Show preview before",
     "export": "Export anonymized table",
-    "public_header": "public data (by header)"
+    "public_header": "public data (by header)",
+    "phrases": "Manually marked fragments",
+    "phrases_hint": "Select text in the preview and right-click to anonymize it in every cell.",
+    "phrase_remove": "Remove fragment “{{text}}”",
+    "phrases_none": "No manually marked fragments."
   },
   "deanonymize": {
     "intro": "Paste text anonymized with the “Encryption (reversible)” operator and enter the key used for anonymization. Only values encrypted with this key are decrypted.",
@@ -333,7 +381,20 @@
     "op_batch": "Batch processing",
     "op_analyze_table": "Table analysis",
     "op_export_table": "Table export",
-    "op_deanonymize": "Deanonymization"
+    "op_deanonymize": "Deanonymization",
+    "op_manual_add": "Manual addition",
+    "op_manual_add_all": "Manual addition (all occurrences)",
+    "op_manual_remove": "Manual removal",
+    "op_manual_remove_all": "Manual removal (all identical)",
+    "op_manual_change_type": "Type change",
+    "op_manual_resize": "Range change",
+    "op_manual_include": "Detections checked",
+    "op_manual_exclude": "Detections unchecked",
+    "op_manual_add_area": "Area added",
+    "op_manual_remove_area": "Area removed",
+    "op_manual_undo": "Change undone",
+    "op_manual_redo": "Change redone",
+    "op_manual_profile_phrase": "Phrase added to profile"
   },
   "help": {
     "warning": "Automatic detection does not guarantee that all data is found. Always review the detections before export and read the result before publishing.",

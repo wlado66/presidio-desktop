@@ -20,6 +20,8 @@ import {
 } from '@fluentui/react-components';
 import {
   ArrowDownloadRegular,
+  ArrowRedoRegular,
+  ArrowUndoRegular,
   DeleteRegular,
   DocumentLockRegular,
   DocumentRegular,
@@ -30,11 +32,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ApiError,
+  api,
   documentsApi,
   triggerDownload,
   usesEncryption,
   waitForJob,
-  type Detection,
   type DocumentsInfo,
   type ExportInfo,
   type WorkItem,
@@ -43,9 +45,48 @@ import {
 import { DetectionTable, type DetectionRow } from '../components/DetectionTable';
 import { ExportChecks } from '../components/ExportChecks';
 import { NoteEditor, noteForExport, useNoteOptions } from '../components/NoteEditor';
+import { PageRegions } from '../components/PageRegions';
+import { ReviewMenu, type MenuTarget } from '../components/ReviewMenu';
 import { SegmentReview } from '../components/SegmentReview';
 import { pickFiles, pickFolder, useDesktop } from '../desktop';
+import { useUndoRedo, useUndoShortcuts } from '../history';
 import { useEntities, useProfiles } from '../hooks';
+import {
+  QUICK_TYPES,
+  diffSegments,
+  editAdd,
+  editApplyAll,
+  editChangeType,
+  editInclude,
+  editRegions,
+  editRemove,
+  editRemoveAll,
+  editResize,
+  type ReviewEdit,
+  type Snapshot,
+} from '../review';
+
+/** Formaty z podglądem stron, na których można zaznaczać prostokąty. */
+const PAGE_FORMATS = ['.pdf', '.png', '.jpg', '.jpeg', '.tif', '.tiff', '.bmp'];
+
+const extensionOf = (name: string) => name.slice(name.lastIndexOf('.')).toLowerCase();
+
+function snapshotOf(item: WorkItem): Snapshot {
+  return {
+    detections: Object.fromEntries(item.segments.map((s) => [s.id, s.detections])),
+    regions: item.regions ?? [],
+  };
+}
+
+function withSnapshot(item: WorkItem, snap: Snapshot): WorkItem {
+  return {
+    ...item,
+    regions: snap.regions,
+    segments: item.segments.map((s) =>
+      snap.detections[s.id] === s.detections ? s : { ...s, detections: snap.detections[s.id] },
+    ),
+  };
+}
 
 const useStyles = makeStyles({
   page: { display: 'grid', gap: '16px', gridTemplateColumns: 'minmax(0, 1fr)' },
@@ -99,6 +140,9 @@ export function DocumentsPage() {
   const [encryptionKey, setEncryptionKey] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [menu, setMenu] = useState<{ segmentId: string; target: MenuTarget } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const history = useUndoRedo<Snapshot>();
   const { note, setNote, persist } = useNoteOptions();
   const fileInput = useRef<HTMLInputElement>(null);
   // Bieżący stan pliku (bez czekania na render) i kolejka zapisów przeglądu: szybkie
@@ -145,9 +189,13 @@ export function DocumentsPage() {
     if (profileId === null && profiles.length) setProfileId(profiles[0].id);
   }, [profiles, profileId]);
 
+  const resetHistory = history.reset;
   useEffect(() => {
     setLastExport(null);
     setShowAll(false);
+    setMenu(null);
+    setNotice(null);
+    resetHistory();
     if (!selectedId) {
       showItem(null);
       return;
@@ -163,12 +211,12 @@ export function DocumentsPage() {
     return () => {
       current = false;
     };
-  }, [selectedId, fail, showItem]);
+  }, [selectedId, fail, showItem, resetHistory]);
 
   const profile = profiles.find((p) => p.id === profileId) ?? null;
   const entities = useEntities(profile?.language ?? 'pl');
   const entityOptions = useMemo(
-    () => Array.from(new Set(['PERSON', 'LOCATION', 'ORGANIZATION', ...entities])),
+    () => Array.from(new Set([...QUICK_TYPES, 'LOCATION', 'ORGANIZATION', ...entities])),
     [entities],
   );
   const summary = items.find((i) => i.id === selectedId) ?? null;
@@ -216,6 +264,7 @@ export function DocumentsPage() {
       );
       if (final.status === 'error') throw new Error(final.message ?? '');
       showItem(await documentsApi.get(item.id));
+      history.reset(); // nowa analiza: wcześniejszych ręcznych zmian nie da się cofnąć
       await reload();
     } catch (e) {
       fail(e);
@@ -225,45 +274,68 @@ export function DocumentsPage() {
     }
   };
 
-  const updateSegment = async (
-    segmentId: string,
-    change: (detections: Detection[]) => Detection[],
+  /** Zapis stanu przeglądu: od razu w interfejsie, w tle na serwerze (kolejka zapisów). */
+  const saveReview = async (
+    next: Snapshot,
+    action: ReviewEdit['action'],
+    changed: string[],
+    regionsChanged: boolean,
   ) => {
     const current = itemRef.current;
-    const segment = current?.segments.find((s) => s.id === segmentId);
-    if (!current || !segment) return;
-    const detections = change(segment.detections);
-    showItem({
-      ...current,
-      segments: current.segments.map((s) => (s.id === segmentId ? { ...s, detections } : s)),
-    });
+    if (!current) return;
+    showItem(withSnapshot(current, next));
     setLastExport(null);
     try {
-      await queueSave(() => documentsApi.setDetections(current.id, segmentId, detections));
+      await queueSave(() =>
+        documentsApi.review(
+          current.id,
+          action,
+          changed.map((id) => ({ segment_id: id, detections: next.detections[id] })),
+          regionsChanged ? next.regions : null,
+        ),
+      );
       await reload();
     } catch (e) {
       fail(e);
     }
   };
 
-  const setAllIncluded = async (included: boolean, entityType: string | null) => {
+  const apply = (edit: ReviewEdit | null) => {
     const current = itemRef.current;
-    if (!current) return;
-    const match = (d: Detection) => entityType === null || d.entity_type === entityType;
-    showItem({
-      ...current,
-      segments: current.segments.map((s) => ({
-        ...s,
-        detections: s.detections.map((d) => (match(d) ? { ...d, excluded: !included } : d)),
-      })),
-    });
-    setLastExport(null);
+    if (!current || !edit) return;
+    history.record(snapshotOf(current));
+    void saveReview(edit.next, edit.action, edit.changed, Boolean(edit.regionsChanged));
+  };
+
+  const step = (direction: 'undo' | 'redo') => {
+    const current = itemRef.current;
+    if (!current || busy) return;
+    const now = snapshotOf(current);
+    const target = direction === 'undo' ? history.undo(now) : history.redo(now);
+    if (!target) return;
+    setMenu(null);
+    void saveReview(target, direction, diffSegments(now, target), target.regions !== now.regions);
+  };
+  const undo = () => step('undo');
+  const redo = () => step('redo');
+  useUndoShortcuts(undo, redo, item?.status === 'review');
+
+  const snapshot = item ? snapshotOf(item) : null;
+  const texts = useMemo(
+    () => Object.fromEntries((item?.segments ?? []).map((s) => [s.id, s.text])),
+    [item?.segments],
+  );
+
+  const addToProfile = async (phrase: string, list: 'allow' | 'deny') => {
+    if (!profile || !phrase) return;
+    setError(null);
+    if (profile.builtin) {
+      setNotice(t('review.profile_builtin', { profile: profile.name }));
+      return;
+    }
     try {
-      const saved = await queueSave(() =>
-        documentsApi.setSelection(current.id, included, entityType === null ? null : [entityType]),
-      );
-      if (itemRef.current?.id === saved.id) showItem(saved);
-      await reload();
+      await api.addPhrase(profile.id, list, phrase);
+      setNotice(t(`review.profile_added_${list}`, { phrase, profile: profile.name }));
     } catch (e) {
       fail(e);
     }
@@ -556,20 +628,65 @@ export function DocumentsPage() {
                     rows={rows}
                     showLocation
                     disabled={!!busy}
-                    onToggle={(key, included) => {
-                      const { segmentId, index } = rowTarget(key);
-                      void updateSegment(segmentId, (list) =>
-                        list.map((d, i) => (i === index ? { ...d, excluded: !included } : d)),
-                      );
-                    }}
-                    onSetAll={(included, entityType) => void setAllIncluded(included, entityType)}
+                    onToggle={(key, included) =>
+                      snapshot && apply(editInclude(snapshot, included, rowTarget(key)))
+                    }
+                    onSetAll={(included, entityType) =>
+                      snapshot && apply(editInclude(snapshot, included, { entityType }))
+                    }
                     onRemove={(key) => {
                       const { segmentId, index } = rowTarget(key);
-                      void updateSegment(segmentId, (list) => list.filter((_, i) => i !== index));
+                      if (snapshot) apply(editRemove(snapshot, segmentId, index));
                     }}
                   />
                 )}
-                <Caption1>{t('review.manual_hint')}</Caption1>
+                <Caption1>{t('review.manual_hint2')}</Caption1>
+                <div className={styles.row}>
+                  <Button
+                    size="small"
+                    icon={<ArrowUndoRegular />}
+                    disabled={!history.canUndo || !!busy}
+                    title={t('review.undo_hint')}
+                    onClick={undo}
+                  >
+                    {t('review.undo')}
+                  </Button>
+                  <Button
+                    size="small"
+                    icon={<ArrowRedoRegular />}
+                    disabled={!history.canRedo || !!busy}
+                    title={t('review.redo_hint')}
+                    onClick={redo}
+                  >
+                    {t('review.redo')}
+                  </Button>
+                </div>
+                {notice && (
+                  <MessageBar intent="success" layout="multiline">
+                    <MessageBarBody>{notice}</MessageBarBody>
+                  </MessageBar>
+                )}
+                {snapshot && PAGE_FORMATS.includes(extensionOf(item.filename)) && (
+                  <PageRegions
+                    itemId={item.id}
+                    detections={snapshot.detections}
+                    regions={snapshot.regions}
+                    disabled={!!busy}
+                    onAddRegion={(r) =>
+                      apply(editRegions(snapshot, [...snapshot.regions, r], true))
+                    }
+                    onRemoveRegion={(i) =>
+                      apply(
+                        editRegions(
+                          snapshot,
+                          snapshot.regions.filter((_, k) => k !== i),
+                          false,
+                        ),
+                      )
+                    }
+                    onRemoveDetection={(segmentId, i) => apply(editRemove(snapshot, segmentId, i))}
+                  />
+                )}
                 <div className={styles.row}>
                   <Body1Strong>
                     {t('documents.segments', { count: withDetections.length })}
@@ -589,12 +706,37 @@ export function DocumentsPage() {
                   <SegmentReview
                     key={segment.id}
                     segment={segment}
-                    entityOptions={entityOptions}
-                    onAdd={(detection) =>
-                      void updateSegment(segment.id, (list) => [...list, detection])
+                    onSelectionMenu={(start, end, x, y) =>
+                      setMenu({
+                        segmentId: segment.id,
+                        target: { kind: 'selection', start, end, x, y },
+                      })
+                    }
+                    onDetectionMenu={(index, x, y) =>
+                      setMenu({ segmentId: segment.id, target: { kind: 'detection', index, x, y } })
                     }
                   />
                 ))}
+                {menu && snapshot && (
+                  <ReviewMenu
+                    target={menu.target}
+                    text={texts[menu.segmentId] ?? ''}
+                    detections={snapshot.detections[menu.segmentId] ?? []}
+                    entityOptions={entityOptions}
+                    onClose={() => setMenu(null)}
+                    onAdd={(start, end, entity, all) =>
+                      apply(editAdd(snapshot, texts, menu.segmentId, start, end, entity, all))
+                    }
+                    onRemove={(i) => apply(editRemove(snapshot, menu.segmentId, i))}
+                    onChangeType={(i, e) => apply(editChangeType(snapshot, menu.segmentId, i, e))}
+                    onResize={(i, a, b) =>
+                      apply(editResize(snapshot, texts, menu.segmentId, i, a, b))
+                    }
+                    onRemoveAll={(i) => apply(editRemoveAll(snapshot, texts, menu.segmentId, i))}
+                    onApplyAll={(i) => apply(editApplyAll(snapshot, texts, menu.segmentId, i))}
+                    onProfile={(phrase, list) => void addToProfile(phrase, list)}
+                  />
+                )}
               </>
             )}
           </div>

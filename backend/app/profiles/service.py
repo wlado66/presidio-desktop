@@ -59,6 +59,26 @@ def update_profile(session: Session, profile_id: int, data: ProfileData) -> Prof
     return to_out(row)
 
 
+def add_phrase(
+    session: Session, profile_id: int, kind: str, phrase: str
+) -> tuple[ProfileOut, bool]:
+    """Dopisuje frazę do listy ignorowanych (allow_list) albo zawsze anonimizowanych
+    (deny_list). Zwraca profil i informację, czy fraza była nowa."""
+    row = get_profile(session, profile_id)
+    data = ProfileData.model_validate(row.data)
+    phrase = phrase.strip()
+    if not phrase:
+        raise ProfileError("Fraza nie może być pusta.", 422)
+    target = data.allow_list if kind == "allow" else data.deny_list
+    other = data.deny_list if kind == "allow" else data.allow_list
+    if phrase in other:
+        raise ProfileError("Ta fraza jest już na drugiej liście profilu. Najpierw ją usuń.", 409)
+    added = phrase not in target
+    if added:
+        target.append(phrase)
+    return update_profile(session, profile_id, data), added
+
+
 def delete_profile(session: Session, profile_id: int) -> None:
     row = get_profile(session, profile_id)
     if row.builtin:

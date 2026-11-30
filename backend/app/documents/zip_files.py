@@ -25,7 +25,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
-from app.documents.base import DocumentHandler, Segment, Span, UnsupportedFormatError
+from app.documents.base import Box, DocumentHandler, Segment, Span, UnsupportedFormatError
 
 MAX_MEMBERS = 2000
 MAX_TOTAL_SIZE = 1024 * 1024 * 1024  # 1 GB po rozpakowaniu
@@ -266,6 +266,7 @@ class ZipHandler(DocumentHandler):
         target: Path,
         replacements: dict[str, str],
         spans: dict[str, list[Span]],
+        regions: dict[int, list[Box]] | None = None,  # archiwum nie ma podglądu stron
     ) -> dict[str, str]:
         layers: dict[str, str] = {}
 

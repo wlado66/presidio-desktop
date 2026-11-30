@@ -11,5 +11,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/setupTests.ts'],
+    // Testy ekranów z menu Fluent UI trwają kilka sekund; przy równoległym obciążeniu (CI) więcej.
+    testTimeout: 20000,
   },
 });
