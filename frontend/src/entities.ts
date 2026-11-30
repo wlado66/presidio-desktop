@@ -23,3 +23,12 @@ export function entityColor(entity: string): string {
 export function entityLabel(t: TFunction, entity: string): string {
   return t(`entity.${entity}`, { defaultValue: entity });
 }
+
+/** Dane szczególnej kategorii (art. 9 RODO): osobna grupa w profilu, domyślnie włączona. */
+export const SPECIAL_CATEGORY_ENTITIES = [
+  'HEALTH_DATA',
+  'RELIGION',
+  'TRADE_UNION',
+  'POLITICAL_OPINION',
+  'SEXUAL_ORIENTATION',
+];

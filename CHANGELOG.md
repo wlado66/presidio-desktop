@@ -3,6 +3,17 @@
 Format: każda wersja ma sekcję `## [X.Y.Z] - RRRR-MM-DD`. Treść sekcji staje się opisem wydania
 w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
 
+## [Nieopublikowane]
+
+- Nowe rozpoznawacze: loginy komunikatorów (Skype `live:`, Telegram…), numer karty ze spacjami,
+  data ważności i CVV, numer PWZ, legitymacja, księga SOR, identyfikator biometryczny, numer seryjny
+  urządzenia, identyfikator sesji/cookie, identyfikator Google Analytics, klucze i odciski SSH,
+  współrzędne GPS (para w całości), login AD w całości, numery aktów (np. `DE-BE-2019-4412`).
+- Dane szczególnej kategorii (art. 9 RODO) jako osobna grupa w profilu, domyślnie włączona.
+- PESEL, dowód, paszport i karta z błędną sumą kontrolną: wykrycie niepewne zamiast pominięcia.
+- Mniej fałszywych trafień: skróty („S.A.”, „dr n. med.”) nie są osobą ani miejscem, fragmenty
+  numerów (rok w numerze aktu, części identyfikatora GA jako telefon) nie są osobnymi wykryciami.
+
 ## [1.0.1] - 2026-11-30
 
 Poprawka błędu.

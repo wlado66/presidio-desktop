@@ -61,7 +61,26 @@
     "PL_POSTAL_CODE": "PL postal code",
     "PL_VEHICLE_REGISTRATION": "PL vehicle plate",
     "PL_DRIVER_LICENSE": "PL driving licence",
-    "DENY_LIST": "Deny list"
+    "DENY_LIST": "Deny list",
+    "MESSENGER_ID": "Messenger login",
+    "CARD_EXPIRY": "Card expiry date",
+    "CARD_CVV": "Card CVV code",
+    "PL_MEDICAL_LICENSE": "Medical licence number (PWZ)",
+    "PL_OTHER_ID": "ID card / badge number",
+    "MEDICAL_RECORD": "Medical record number",
+    "BIOMETRIC_ID": "Biometric identifier",
+    "DEVICE_ID": "Device serial number",
+    "SESSION_ID": "Session ID / cookie",
+    "ONLINE_ID": "Online identifier (GA)",
+    "SSH_KEY": "SSH key / fingerprint",
+    "GPS_COORDINATES": "GPS coordinates",
+    "USER_LOGIN": "User login (AD)",
+    "DOCUMENT_NUMBER": "Act / document number",
+    "HEALTH_DATA": "Health (GDPR Art. 9)",
+    "RELIGION": "Religion (GDPR Art. 9)",
+    "TRADE_UNION": "Trade union (GDPR Art. 9)",
+    "POLITICAL_OPINION": "Political opinions (GDPR Art. 9)",
+    "SEXUAL_ORIENTATION": "Sexual orientation (GDPR Art. 9)"
   },
   "operator": {
     "replace": "Replace with label",
@@ -162,7 +181,9 @@
     "deleted": "Profile deleted",
     "confirm_delete": "Delete profile “{{name}}”?",
     "imported": "Imported profile “{{name}}”",
-    "select": "Select a profile from the list."
+    "select": "Select a profile from the list.",
+    "special_categories": "Special category data (GDPR Art. 9)",
+    "special_categories_hint": "Health, religion, trade unions, political opinions, sexual orientation. Enabled by default; review these detections, as a word alone (e.g. a disease name in a legal act) does not always concern a specific person."
   },
   "documents": {
     "open": "Open files",

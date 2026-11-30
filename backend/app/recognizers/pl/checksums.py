@@ -64,3 +64,39 @@ def nrb_valid(value: str) -> bool:
         return False
     rearranged = digits[2:] + "2521" + digits[:2]  # P=25, L=21
     return int(rearranged) % 97 == 1
+
+
+def pesel_valid(value: str) -> bool:
+    """PESEL: 11 cyfr, ostatnia kontrolna (wagi 1-3-7-9)."""
+    digits = clean(value)
+    if len(digits) != 11 or not digits.isdigit():
+        return False
+    weights = [1, 3, 7, 9, 1, 3, 7, 9, 1, 3]
+    check = (10 - sum(int(d) * w for d, w in zip(digits, weights, strict=False)) % 10) % 10
+    return check == int(digits[10])
+
+
+def luhn_valid(value: str) -> bool:
+    """Algorytm Luhna (karty płatnicze, IMEI)."""
+    digits = clean(value)
+    if not digits.isdigit() or len(digits) < 2:
+        return False
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        d = int(ch)
+        if i % 2:
+            d = d * 2 - 9 if d > 4 else d * 2
+        total += d
+    return total % 10 == 0
+
+
+def pwz_valid(value: str) -> bool:
+    """Numer prawa wykonywania zawodu lekarza (NIL): 7 cyfr, pierwsza kontrolna.
+
+    Cyfra kontrolna = suma(cyfra_i * i, i = 1..6, po cyfrach 2-7) mod 11; nigdy 0.
+    """
+    digits = clean(value)
+    if len(digits) != 7 or not digits.isdigit():
+        return False
+    check = sum(int(d) * (i + 1) for i, d in enumerate(digits[1:])) % 11
+    return check != 0 and check == int(digits[0])

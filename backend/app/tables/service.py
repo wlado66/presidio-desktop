@@ -29,7 +29,7 @@ from app.documents.text_files import CsvHandler
 from app.documents.xlsx_files import clear_metadata
 from app.profiles.schemas import ProfileData
 from app.tables.models import PREVIEW_ROWS, ColumnInfo, ColumnRule, TableInfo
-from app.text.service import DENY_LIST_ENTITY, operator_config
+from app.text.service import DENY_LIST_ENTITY, operator_config, profile_entities
 
 TABLE_EXTENSIONS = (".csv", ".xlsx")
 SAMPLE_ROWS = 300  # tyle wierszy analizujemy przy wykrywaniu typu kolumny
@@ -135,7 +135,7 @@ class _ProfileAnalysisBuilder(PandasAnalysisBuilder):
 
     def __init__(self, analyzer: AnalyzerEngine, profile: ProfileData) -> None:
         super().__init__(analyzer=analyzer, analyzer_score_threshold=profile.score_threshold)
-        entities = list(profile.entities) if profile.entities is not None else None
+        entities = profile_entities(analyzer, profile)
         ad_hoc = []
         if profile.deny_list:
             ad_hoc.append(
@@ -183,7 +183,8 @@ def _header_hint(name: str, allowed: set[str] | None) -> str | None:
 
 
 def analyze_table(analyzer: AnalyzerEngine, table: Table, profile: ProfileData) -> TableInfo:
-    allowed = set(profile.entities) if profile.entities is not None else None
+    listed = profile_entities(analyzer, profile)
+    allowed = set(listed) if listed is not None else None
     sample = table.rows[:SAMPLE_ROWS]
     columns = [ColumnInfo(index=i, name=name) for i, name in enumerate(table.header)]
     for col in columns:
