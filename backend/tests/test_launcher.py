@@ -3,7 +3,20 @@ import logging
 import sys
 from pathlib import Path
 
-from desktop.launcher import DesktopApi, find_free_port, setup_logging
+import pytest
+from desktop.launcher import WINDOW_OPTIONS, DesktopApi, find_free_port, setup_logging
+
+
+def test_window_allows_text_selection() -> None:
+    """Bez text_select=True pywebview blokuje zaznaczanie (user-select: none), a z nim
+    menu podręczne ręcznej korekty wykryć."""
+    assert WINDOW_OPTIONS["text_select"] is True
+
+
+def test_window_options_accepted_by_pywebview() -> None:
+    webview = pytest.importorskip("webview")
+    params = inspect.signature(webview.create_window).parameters
+    assert set(WINDOW_OPTIONS) <= set(params)
 
 
 def test_find_free_port_is_valid() -> None:

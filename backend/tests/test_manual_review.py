@@ -246,6 +246,70 @@ def test_manual_detection_with_note_and_encryption_key(
     assert back["text"] == "Umowa zlecenia"  # ręczne wykrycie odwracalne kluczem
 
 
+def test_trash_undo_redo_reach_export_note_key_and_log(
+    ready_client: TestClient, tmp_path: Path
+) -> None:
+    """Kosz w tabeli wysyła „remove”, Cofnij/Ponów – poprzedni lub następny stan fragmentu.
+    Stan po Ponów trafia do eksportu, przypisu, klucza deanonimizacji i dziennika."""
+    profile = ready_client.post(
+        "/api/profiles",
+        json={"name": "Szyfr kosz", "default_operator": {"type": "encrypt", "params": {}}},
+    ).json()
+    src = make_contract(tmp_path / "umowa.docx")
+    up = ready_client.post("/api/documents/upload", files={"files": (src.name, src.read_bytes())})
+    item_id = up.json()[0]["id"]
+    job = ready_client.post(f"/api/documents/{item_id}/analyze", json={"profile_id": profile["id"]})
+    for _ in range(500):
+        if ready_client.get(f"/api/jobs/{job.json()['id']}").json()["status"] == "done":
+            break
+        time.sleep(0.01)
+    item = ready_client.get(f"/api/documents/{item_id}").json()
+    seg = _segment(item, PESEL)
+    before = seg["detections"]
+    after = [d for d in before if d["entity_type"] != "PL_PESEL"]
+    assert len(after) < len(before)
+
+    def put(action: str, dets: list[dict]) -> dict:  # type: ignore[type-arg]
+        return _review(
+            ready_client, item, action, segments=[{"segment_id": seg["id"], "detections": dets}]
+        )
+
+    put("remove", after)  # kosz w tabeli
+    undone = put("undo", before)
+    assert _segment(undone, PESEL)["detections"] == before
+    redone = put("redo", after)
+    assert _segment(redone, PESEL)["detections"] == after
+
+    resp = ready_client.post(
+        f"/api/documents/{item_id}/export",
+        json={"encryption_key": KEY, "note": {"udip": True, "person": "Anna Urzędnik"}},
+    )
+    assert resp.status_code == 200, resp.text
+    info = resp.json()["export"]
+    assert info["note_added"] and info["note_values"] == 0 and info["leaked_values"] == 0
+    out = tmp_path / "wynik.docx"
+    out.write_bytes(ready_client.get(resp.json()["download_url"]).content)
+    import docx
+
+    paragraphs = [p.text for p in docx.Document(str(out)).paragraphs]
+    client_line = next(p for p in paragraphs if p.startswith("Klient"))
+    assert PESEL in client_line  # usunięte koszem (po Ponów) – nie anonimizowane
+    assert EMAIL not in client_line
+    assert any("Anna Urzędnik" in p for p in paragraphs)  # przypis
+    back = ready_client.post("/api/deanonymize", json={"text": client_line, "key": KEY}).json()
+    assert EMAIL in back["text"]
+
+    entries = [e for e in _audit(ready_client) if e["operation"].startswith("manual_")]
+    assert [e["operation"] for e in reversed(entries)][-3:] == [
+        "manual_remove",
+        "manual_undo",
+        "manual_redo",
+    ]
+    assert PESEL not in json.dumps(entries)
+    log = ready_client.get(f"/api/documents/{item_id}").json()["manual_log"]
+    assert [e["action"] for e in log][-3:] == ["remove", "undo", "redo"]
+
+
 def test_profile_phrases_from_context_menu(ready_client: TestClient) -> None:
     profiles = ready_client.get("/api/profiles").json()
     builtin = next(p for p in profiles if p["builtin"])

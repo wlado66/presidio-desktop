@@ -7,7 +7,7 @@ Pełne teksty licencji pakietów Pythona są w katalogach `<pakiet>-<wersja>.dis
 
 Lista wygenerowana z `uv export --no-dev --all-extras` i `npm ls --omit=dev` (29.11.2026),
 licencje z metadanych zainstalowanych pakietów. Narzędzia deweloperskie (pytest, ruff, mypy,
-eslint, vite, vitest…) nie trafiają do instalatora i nie są wymienione.
+eslint, vite, vitest, Playwright…) nie trafiają do instalatora i nie są wymienione.
 
 ## Składniki z licencjami copyleft
 

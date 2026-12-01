@@ -29,6 +29,16 @@ logger = logging.getLogger("anonimizator.launcher")
 
 LOG_FILE_NAME = "anonimizator.log"
 
+# Opcje okna pywebview. text_select=True jest konieczne: domyślnie (False) pywebview dokleja
+# do strony `body { user-select: none }`, co blokuje zaznaczanie tekstu myszą, a z nim
+# menu podręczne ręcznej korekty wykryć (prawy przycisk, Shift+F10).
+WINDOW_OPTIONS: dict[str, object] = {
+    "width": 1280,
+    "height": 820,
+    "min_size": (960, 640),
+    "text_select": True,
+}
+
 
 def setup_logging(log_dir: Path) -> Path:
     """Dziennik techniczny do pliku (okno nie ma konsoli): <data_dir>/logi/anonimizator.log.
@@ -165,9 +175,7 @@ def main() -> None:
     logger.info("Usługa gotowa na porcie %s", port)
 
     api = DesktopApi(app.state.updater)
-    window = webview.create_window(
-        "Anonimizator", url, width=1280, height=820, min_size=(960, 640), js_api=api
-    )
+    window = webview.create_window("Anonimizator", url, js_api=api, **WINDOW_OPTIONS)  # type: ignore[arg-type]
     api._attach_window(window)
     webview.start(gui="edgechromium")
     logger.info("Okno zamknięte")
