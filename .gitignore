@@ -24,3 +24,5 @@ anonimizator.env
 *.key
 *.pfx
 .claude/settings.local.json
+frontend/test-results/
+frontend/playwright-report/

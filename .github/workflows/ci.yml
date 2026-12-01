@@ -40,3 +40,12 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      # Testy end-to-end na zbudowanym UI (mock API): zaznaczanie, menu podręczne, cofnij/ponów
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-test-results
+          path: frontend/test-results/
+          retention-days: 7

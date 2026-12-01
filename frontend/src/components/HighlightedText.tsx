@@ -15,6 +15,9 @@ const useStyles = makeStyles({
     border: `1px solid ${tokens.colorNeutralStroke1}`,
     backgroundColor: tokens.colorNeutralBackground1,
     overflowY: 'auto',
+    // Zaznaczanie myszą musi działać nawet, gdy okno (np. pywebview) blokuje je na body.
+    userSelect: 'text',
+    cursor: 'text',
   },
   mark: {
     color: '#1b1b1b',
