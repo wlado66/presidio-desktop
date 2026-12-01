@@ -3,6 +3,16 @@
 Format: każda wersja ma sekcję `## [X.Y.Z] - RRRR-MM-DD`. Treść sekcji staje się opisem wydania
 w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
 
+## [1.1.1] - 2026-12-01
+
+Poprawka ręcznej korekty wykryć.
+
+- Naprawiono zaznaczanie tekstu myszą w oknie aplikacji. Na ekranie Dokumenty (sekcja „Fragmenty
+  z wykryciami”) i w innych podglądach znów działa menu podręczne „Anonimizuj jako…” po kliknięciu
+  prawym przyciskiem lub Shift+F10, a z nim Cofnij i Ponów.
+- Testy end-to-end ekranu Dokumenty: zaznaczenie i dodanie ręcznego wykrycia, menu podświetlenia
+  (usuń, zmień typ, popraw zakres), kosz w tabeli oraz Cofnij/Ponów.
+
 ## [1.1.0] - 2026-11-30
 
 Ręczna korekta wykryć i nowe rozpoznawacze.
