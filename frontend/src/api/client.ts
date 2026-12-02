@@ -376,6 +376,9 @@ export const documentsApi = {
     ),
   pages: (id: string) => request<PageInfo[]>(`/api/documents/${id}/pages`),
   pageImageUrl: (id: string, index: number) => `/api/documents/${id}/pages/${index}/image`,
+  /** Podgląd wyniku (obrazy): zaznaczone wykrycia i prostokąty zamalowane, bez eksportu. */
+  pagePreviewUrl: (id: string, index: number, version: number) =>
+    `/api/documents/${id}/pages/${index}/preview?v=${version}`,
   setSelection: (id: string, included: boolean, entityTypes: string[] | null = null) =>
     request<WorkItem>(
       `/api/documents/${id}/selection`,

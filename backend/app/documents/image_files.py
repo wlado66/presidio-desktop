@@ -28,6 +28,23 @@ def _frames(path: Path) -> list[Image.Image]:
         raise UnsupportedFormatError("Nie udało się odczytać obrazu.") from exc
 
 
+def _redact(frame: Image.Image, ranges: list[Span], regions: list[Box]) -> Image.Image:
+    """Klatka z zamalowanymi zakresami tekstu (OCR) i ręcznymi prostokątami.
+
+    Zwraca nowy obraz z samych pikseli: bez EXIF, XMP, komentarzy i miniatur. Ta sama
+    funkcja tworzy eksport i podgląd wyniku, więc podgląd pokazuje dokładnie to, co
+    trafi do pliku.
+    """
+    if ranges:
+        _, words = ocr.build_text(ocr.ocr_words(frame))
+        draw = ImageDraw.Draw(frame)
+        for start, end, _ in ranges:
+            for x0, y0, x1, y1 in ocr.boxes_for_range(words, start, end):
+                draw.rectangle((x0 - 2, y0 - 2, x1 + 2, y1 + 2), fill=FILL)
+    _draw_boxes(ImageDraw.Draw(frame), regions, frame.size)
+    return Image.frombytes("RGB", frame.size, frame.tobytes())
+
+
 class ImageHandler(DocumentHandler):
     extensions = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp")
 
@@ -86,18 +103,10 @@ class ImageHandler(DocumentHandler):
         regions: dict[int, list[Box]] | None = None,
     ) -> dict[str, str]:
         frames = _frames(source)
-        out: list[Image.Image] = []
-        for n, frame in enumerate(frames):
-            ranges = spans.get(f"f{n}", [])
-            if ranges:
-                _, words = ocr.build_text(ocr.ocr_words(frame))
-                draw = ImageDraw.Draw(frame)
-                for start, end, _ in ranges:
-                    for x0, y0, x1, y1 in ocr.boxes_for_range(words, start, end):
-                        draw.rectangle((x0 - 2, y0 - 2, x1 + 2, y1 + 2), fill=FILL)
-            _draw_boxes(ImageDraw.Draw(frame), (regions or {}).get(n, []), frame.size)
-            # Nowy obraz z samych pikseli: bez EXIF, XMP, komentarzy i miniatur.
-            out.append(Image.frombytes("RGB", frame.size, frame.tobytes()))
+        out = [
+            _redact(frame, spans.get(f"f{n}", []), (regions or {}).get(n, []))
+            for n, frame in enumerate(frames)
+        ]
         fmt = {".jpg": "JPEG", ".jpeg": "JPEG", ".tif": "TIFF", ".tiff": "TIFF"}.get(
             source.suffix.lower(), source.suffix.lower().lstrip(".").upper()
         )
@@ -107,6 +116,14 @@ class ImageHandler(DocumentHandler):
         else:
             out[0].save(target, format=fmt, **options)
         return {}  # obraz nie ma warstwy tekstu
+
+    def render_redacted(
+        self, source: Path, index: int, spans: list[Span], regions: list[Box], max_px: int
+    ) -> bytes:
+        frames = _frames(source)
+        if not 0 <= index < len(frames):
+            raise UnsupportedFormatError("Nie ma takiej strony.")
+        return _png(_redact(frames[index], spans, regions), max_px)
 
     def all_text(self, path: Path) -> str:
         return "\n".join(ocr.build_text(ocr.ocr_words(f))[0] for f in _frames(path))

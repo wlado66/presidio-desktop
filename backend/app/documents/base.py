@@ -95,6 +95,13 @@ class DocumentHandler(ABC):
         """Obraz PNG strony do podglądu (dłuższy bok najwyżej `max_px` pikseli)."""
         raise UnsupportedFormatError("Ten format nie ma podglądu stron.")
 
+    def render_redacted(
+        self, source: Path, index: int, spans: list[Span], regions: list[Box], max_px: int
+    ) -> bytes:
+        """Podgląd PNG strony po zakryciu zakresów `spans` i prostokątów `regions`
+        (bez zapisu eksportu). Na razie tylko obrazy."""
+        raise UnsupportedFormatError("Ten format nie ma podglądu wyniku.")
+
     def append_note(self, path: Path, lines: list[str]) -> bool:
         """Dopisuje przypis do gotowego eksportu (plik aplikacji, nie oryginał).
 

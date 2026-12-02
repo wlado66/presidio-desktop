@@ -3,6 +3,14 @@
 Format: każda wersja ma sekcję `## [X.Y.Z] - RRRR-MM-DD`. Treść sekcji staje się opisem wydania
 w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
 
+## [Niewydane]
+
+- Nowy ekran **Obrazy** (JPG, PNG, TIFF, BMP): otwieranie i przeciąganie plików, wybór profilu,
+  oryginał obok podglądu wyniku z zakrytymi danymi, lista wykryć z typem i pewnością (odznaczanie,
+  kliknięcie podświetla miejsce na obrazie), ręczne prostokąty do zakrycia, eksport do nowego pliku.
+  Korzysta z istniejącej obsługi obrazów (OCR Tesseract pol+eng, offline).
+- Podgląd wyniku obrazu bez eksportu: `GET /api/documents/{id}/pages/{n}/preview`.
+
 ## [1.1.1] - 2026-12-01
 
 Poprawka ręcznej korekty wykryć.

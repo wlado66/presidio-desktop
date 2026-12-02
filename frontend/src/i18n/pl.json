@@ -268,6 +268,26 @@
     "warnings": "Uwagi do pliku:",
     "ocr_missing": "Brak programu Tesseract OCR: skany PDF i obrazy nie zostaną odczytane. PDF z warstwą tekstu działają normalnie."
   },
+  "images": {
+    "open": "Otwórz obrazy",
+    "drop": "Przeciągnij tutaj obrazy (JPG, PNG, TIFF, BMP) albo kliknij „Otwórz obrazy”.",
+    "unsupported": "Na tym ekranie można otwierać tylko obrazy JPG, PNG, TIFF i BMP. Pominięto: {{names}}. Inne pliki otwórz na ekranie „Dokumenty”.",
+    "list": "Obrazy robocze",
+    "empty": "Nie ma jeszcze obrazów roboczych.",
+    "select_item": "Wybierz obraz z listy albo otwórz nowy.",
+    "ocr_missing": "Brak programu Tesseract OCR z językiem polskim: obrazów nie da się wczytać ani odczytać z nich tekstu. Poproś administratora o instalację OCR.",
+    "analyzing": "Odczyt tekstu (OCR) i analiza: {{done}} z {{total}}",
+    "export_button": "Eksportuj obraz z zakrytymi danymi",
+    "review_hint": "Odznacz wykrycia, których nie chcesz zakrywać. Kliknij wiersz, aby podświetlić miejsce na obrazie.",
+    "no_detections": "Na tym obrazie nie wykryto danych osobowych. Sprawdź go wzrokowo i w razie potrzeby zaznacz obszary ręcznie.",
+    "original_title": "Oryginał",
+    "original_hint": "Przeciągnij myszą po obrazie, żeby dodać prostokąt do zakrycia (np. podpis, pieczątka, twarz). Kliknij ramkę, żeby ją usunąć.",
+    "result_title": "Wynik (podgląd)",
+    "result_hint": "Tak będzie wyglądał eksport: zaznaczone wykrycia i prostokąty są zamalowane na czarno.",
+    "result_loading": "Przygotowywanie podglądu…",
+    "result_alt": "Podgląd wyniku, strona {{n}}",
+    "row_hint": "Kliknij wiersz, aby podświetlić wykrycie na oryginale; kliknij ponownie, aby wyłączyć podświetlenie."
+  },
   "batch": {
     "source": "Pliki źródłowe",
     "pick_folder": "Wybierz folder",

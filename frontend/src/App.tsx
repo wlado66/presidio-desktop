@@ -27,6 +27,7 @@ import { DeanonymizePage } from './pages/DeanonymizePage';
 import { DocumentsPage } from './pages/DocumentsPage';
 import { LoginPage } from './pages/LoginPage';
 import { HelpPage } from './pages/HelpPage';
+import { ImagesPage } from './pages/ImagesPage';
 import { Placeholder } from './pages/Placeholder';
 import { ProfilesPage } from './pages/ProfilesPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -41,6 +42,7 @@ const IMPLEMENTED = new Set([
   '/tekst',
   '/profile',
   '/dokumenty',
+  '/obrazy',
   '/wsadowo',
   '/tabele',
   '/deanonimizacja',
@@ -158,6 +160,7 @@ function Shell() {
             <Route path="/tekst" element={<TextPage />} />
             <Route path="/profile" element={<ProfilesPage />} />
             <Route path="/dokumenty" element={<DocumentsPage />} />
+            <Route path="/obrazy" element={<ImagesPage />} />
             <Route path="/wsadowo" element={<BatchPage />} />
             <Route path="/tabele" element={<TablesPage />} />
             <Route path="/deanonimizacja" element={<DeanonymizePage />} />

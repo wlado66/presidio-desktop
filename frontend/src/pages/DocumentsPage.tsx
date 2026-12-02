@@ -3,8 +3,6 @@ import {
   Body1Strong,
   Button,
   Caption1,
-  Card,
-  CardHeader,
   Dropdown,
   Field,
   Input,
@@ -19,11 +17,8 @@ import {
   tokens,
 } from '@fluentui/react-components';
 import {
-  ArrowDownloadRegular,
   ArrowRedoRegular,
   ArrowUndoRegular,
-  DeleteRegular,
-  DocumentLockRegular,
   DocumentRegular,
   FolderOpenRegular,
   ShieldCheckmarkRegular,
@@ -39,21 +34,19 @@ import {
   waitForJob,
   type DocumentsInfo,
   type ExportInfo,
-  type WorkItem,
   type WorkItemSummary,
 } from '../api/client';
 import { DetectionTable, type DetectionRow } from '../components/DetectionTable';
-import { ExportChecks } from '../components/ExportChecks';
 import { NoteEditor, noteForExport, useNoteOptions } from '../components/NoteEditor';
 import { PageRegions } from '../components/PageRegions';
 import { ReviewMenu, type MenuTarget } from '../components/ReviewMenu';
 import { SegmentReview } from '../components/SegmentReview';
+import { WorkFileCards } from '../components/WorkFileCards';
 import { pickFiles, pickFolder, useDesktop } from '../desktop';
-import { useUndoRedo, useUndoShortcuts } from '../history';
+import { useUndoShortcuts } from '../history';
 import { useEntities, useProfiles } from '../hooks';
 import {
   QUICK_TYPES,
-  diffSegments,
   editAdd,
   editApplyAll,
   editChangeType,
@@ -62,31 +55,13 @@ import {
   editRemove,
   editRemoveAll,
   editResize,
-  type ReviewEdit,
-  type Snapshot,
 } from '../review';
+import { useWorkReview } from '../workReview';
 
 /** Formaty z podglądem stron, na których można zaznaczać prostokąty. */
 const PAGE_FORMATS = ['.pdf', '.png', '.jpg', '.jpeg', '.tif', '.tiff', '.bmp'];
 
 const extensionOf = (name: string) => name.slice(name.lastIndexOf('.')).toLowerCase();
-
-function snapshotOf(item: WorkItem): Snapshot {
-  return {
-    detections: Object.fromEntries(item.segments.map((s) => [s.id, s.detections])),
-    regions: item.regions ?? [],
-  };
-}
-
-function withSnapshot(item: WorkItem, snap: Snapshot): WorkItem {
-  return {
-    ...item,
-    regions: snap.regions,
-    segments: item.segments.map((s) =>
-      snap.detections[s.id] === s.detections ? s : { ...s, detections: snap.detections[s.id] },
-    ),
-  };
-}
 
 const useStyles = makeStyles({
   page: { display: 'grid', gap: '16px', gridTemplateColumns: 'minmax(0, 1fr)' },
@@ -110,28 +85,17 @@ const useStyles = makeStyles({
   list: { display: 'grid', gap: '4px' },
   item: { justifyContent: 'flex-start', textAlign: 'left', height: 'auto', padding: '6px 10px' },
   detail: { display: 'grid', gap: '16px', gridTemplateColumns: 'minmax(0, 1fr)' },
-  trio: {
-    display: 'grid',
-    gap: '12px',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))',
-  },
-  mono: { fontFamily: tokens.fontFamilyMonospace, wordBreak: 'break-all' },
   row: { display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-end' },
 });
 
-function formatDate(iso: string, lang: string) {
-  return new Date(iso).toLocaleString(lang === 'pl' ? 'pl-PL' : 'en-GB');
-}
-
 export function DocumentsPage() {
   const styles = useStyles();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const desktop = useDesktop();
   const { profiles } = useProfiles();
   const [info, setInfo] = useState<DocumentsInfo | null>(null);
   const [items, setItems] = useState<WorkItemSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [item, setItem] = useState<WorkItem | null>(null);
   const [profileId, setProfileId] = useState<number | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -142,24 +106,8 @@ export function DocumentsPage() {
   const [dragging, setDragging] = useState(false);
   const [menu, setMenu] = useState<{ segmentId: string; target: MenuTarget } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const history = useUndoRedo<Snapshot>();
   const { note, setNote, persist } = useNoteOptions();
   const fileInput = useRef<HTMLInputElement>(null);
-  // Bieżący stan pliku (bez czekania na render) i kolejka zapisów przeglądu: szybkie
-  // klikanie checkboxów nie gubi zmian, a przełączenie pliku i eksport czekają na zapis.
-  const itemRef = useRef<WorkItem | null>(null);
-  const saves = useRef<Promise<unknown>>(Promise.resolve());
-
-  const showItem = useCallback((next: WorkItem | null) => {
-    itemRef.current = next;
-    setItem(next);
-  }, []);
-
-  const queueSave = useCallback(<T,>(save: () => Promise<T>): Promise<T> => {
-    const run = saves.current.then(save, save);
-    saves.current = run.catch(() => undefined);
-    return run;
-  }, []);
 
   const fail = useCallback(
     (e: unknown) => {
@@ -189,6 +137,13 @@ export function DocumentsPage() {
     if (profileId === null && profiles.length) setProfileId(profiles[0].id);
   }, [profiles, profileId]);
 
+  const { item, showItem, saves, history, apply, step, snapshot } = useWorkReview({
+    fail,
+    reload,
+    onChange: () => setLastExport(null),
+    busy: !!busy,
+  });
+
   const resetHistory = history.reset;
   useEffect(() => {
     setLastExport(null);
@@ -211,7 +166,7 @@ export function DocumentsPage() {
     return () => {
       current = false;
     };
-  }, [selectedId, fail, showItem, resetHistory]);
+  }, [selectedId, fail, showItem, resetHistory, saves]);
 
   const profile = profiles.find((p) => p.id === profileId) ?? null;
   const entities = useEntities(profile?.language ?? 'pl');
@@ -274,53 +229,10 @@ export function DocumentsPage() {
     }
   };
 
-  /** Zapis stanu przeglądu: od razu w interfejsie, w tle na serwerze (kolejka zapisów). */
-  const saveReview = async (
-    next: Snapshot,
-    action: ReviewEdit['action'],
-    changed: string[],
-    regionsChanged: boolean,
-  ) => {
-    const current = itemRef.current;
-    if (!current) return;
-    showItem(withSnapshot(current, next));
-    setLastExport(null);
-    try {
-      await queueSave(() =>
-        documentsApi.review(
-          current.id,
-          action,
-          changed.map((id) => ({ segment_id: id, detections: next.detections[id] })),
-          regionsChanged ? next.regions : null,
-        ),
-      );
-      await reload();
-    } catch (e) {
-      fail(e);
-    }
-  };
-
-  const apply = (edit: ReviewEdit | null) => {
-    const current = itemRef.current;
-    if (!current || !edit) return;
-    history.record(snapshotOf(current));
-    void saveReview(edit.next, edit.action, edit.changed, Boolean(edit.regionsChanged));
-  };
-
-  const step = (direction: 'undo' | 'redo') => {
-    const current = itemRef.current;
-    if (!current || busy) return;
-    const now = snapshotOf(current);
-    const target = direction === 'undo' ? history.undo(now) : history.redo(now);
-    if (!target) return;
-    setMenu(null);
-    void saveReview(target, direction, diffSegments(now, target), target.regions !== now.regions);
-  };
-  const undo = () => step('undo');
-  const redo = () => step('redo');
+  const undo = () => step('undo', () => setMenu(null));
+  const redo = () => step('redo', () => setMenu(null));
   useUndoShortcuts(undo, redo, item?.status === 'review');
 
-  const snapshot = item ? snapshotOf(item) : null;
   const texts = useMemo(
     () => Object.fromEntries((item?.segments ?? []).map((s) => [s.id, s.text])),
     [item?.segments],
@@ -475,76 +387,12 @@ export function DocumentsPage() {
           <Caption1>{t('documents.select_item')}</Caption1>
         ) : (
           <div className={styles.detail}>
-            <div className={styles.trio}>
-              <Card>
-                <CardHeader
-                  image={<DocumentLockRegular fontSize={24} />}
-                  header={<Body1Strong>{t('documents.original')}</Body1Strong>}
-                />
-                <Caption1>{t('documents.original_note')}</Caption1>
-                <Text>{item.filename}</Text>
-                <Caption1>
-                  {t('documents.original_path')}:{' '}
-                  {item.source_path ?? t('documents.original_upload')}
-                </Caption1>
-                <Caption1 className={styles.mono} title={item.sha256}>
-                  {t('documents.checksum')}: {item.sha256.slice(0, 16)}…
-                </Caption1>
-              </Card>
-              <Card>
-                <CardHeader
-                  image={<DocumentRegular fontSize={24} />}
-                  header={<Body1Strong>{t('documents.working')}</Body1Strong>}
-                />
-                <Caption1>{t('documents.working_note')}</Caption1>
-                <Caption1>
-                  {t('documents.expires', { date: formatDate(summary.expires_at, i18n.language) })}
-                </Caption1>
-                <Button size="small" icon={<DeleteRegular />} onClick={() => void removeItem()}>
-                  {t('documents.delete_working')}
-                </Button>
-              </Card>
-              <Card>
-                <CardHeader
-                  image={<ShieldCheckmarkRegular fontSize={24} />}
-                  header={<Body1Strong>{t('documents.export')}</Body1Strong>}
-                />
-                <Caption1>{t('documents.export_note')}</Caption1>
-                {lastExport && (
-                  <>
-                    {lastExport.info.saved_to ? (
-                      <Caption1 className={styles.mono}>
-                        {t('documents.export_saved', { path: lastExport.info.saved_to })}
-                      </Caption1>
-                    ) : (
-                      <Button
-                        size="small"
-                        icon={<ArrowDownloadRegular />}
-                        onClick={() => triggerDownload(lastExport.url)}
-                      >
-                        {t('documents.export_download', { name: lastExport.info.filename })}
-                      </Button>
-                    )}
-                    <ExportChecks info={lastExport.info} />
-                    {lastExport.info.note_file && !lastExport.info.saved_to && (
-                      <Button
-                        size="small"
-                        icon={<ArrowDownloadRegular />}
-                        onClick={() =>
-                          triggerDownload(
-                            `/api/documents/${item.id}/exports/${encodeURIComponent(
-                              lastExport.info.note_file ?? '',
-                            )}`,
-                          )
-                        }
-                      >
-                        {t('documents.export_download', { name: lastExport.info.note_file })}
-                      </Button>
-                    )}
-                  </>
-                )}
-              </Card>
-            </div>
+            <WorkFileCards
+              item={item}
+              expiresAt={summary.expires_at}
+              lastExport={lastExport}
+              onDelete={() => void removeItem()}
+            />
 
             {item.warnings.length > 0 && (
               <MessageBar intent="warning" layout="multiline">
