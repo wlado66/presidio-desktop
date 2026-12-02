@@ -94,6 +94,24 @@ export function WorkFileCards({ item, expiresAt, lastExport, onDelete }: Props) 
               </Button>
             )}
             <ExportChecks info={lastExport.info} />
+            {lastExport.info.key_file && (
+              <Caption1>{t('images.key_file_note', { name: lastExport.info.key_file })}</Caption1>
+            )}
+            {lastExport.info.key_file && !lastExport.info.saved_to && (
+              <Button
+                size="small"
+                icon={<ArrowDownloadRegular />}
+                onClick={() =>
+                  triggerDownload(
+                    `/api/documents/${item.id}/exports/${encodeURIComponent(
+                      lastExport.info.key_file ?? '',
+                    )}`,
+                  )
+                }
+              >
+                {t('documents.export_download', { name: lastExport.info.key_file })}
+              </Button>
+            )}
             {lastExport.info.note_file && !lastExport.info.saved_to && (
               <Button
                 size="small"

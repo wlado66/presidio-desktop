@@ -286,7 +286,9 @@
     "result_hint": "Tak będzie wyglądał eksport: zaznaczone wykrycia i prostokąty są zamalowane na czarno.",
     "result_loading": "Przygotowywanie podglądu…",
     "result_alt": "Podgląd wyniku, strona {{n}}",
-    "row_hint": "Kliknij wiersz, aby podświetlić wykrycie na oryginale; kliknij ponownie, aby wyłączyć podświetlenie."
+    "row_hint": "Kliknij wiersz, aby podświetlić wykrycie na oryginale; kliknij ponownie, aby wyłączyć podświetlenie.",
+    "reversible_info": "Profil używa operatora „Szyfrowanie (odwracalne)”. Na obrazie te dane też zostaną zamalowane, ale ich oryginalny wygląd aplikacja zaszyfruje kluczem i zapisze obok eksportu w pliku „…_szyfrogram.json”. Obraz przywrócisz na ekranie Deanonimizacja (potrzebny obraz, ten plik i klucz). Dane z innymi operatorami są zakrywane nieodwracalnie.",
+    "key_file_note": "Plik do przywrócenia zaszyfrowanych obszarów: {{name}}. Przechowuj go razem z obrazem; bez klucza jest bezużyteczny."
   },
   "batch": {
     "source": "Pliki źródłowe",
@@ -380,7 +382,17 @@
     "summary": "Odszyfrowano {{ok}} z {{total}} zaszyfrowanych wartości.",
     "failed": "Pozostałe wartości zaszyfrowano innym kluczem albo są uszkodzone.",
     "none_found": "W tekście nie znaleziono wartości zaszyfrowanych przez aplikację.",
-    "no_store": "Tekst i klucz nie są nigdzie zapisywane."
+    "no_store": "Tekst i klucz nie są nigdzie zapisywane.",
+    "image_title": "Obraz",
+    "image_intro": "Obszary obrazu zakryte operatorem „Szyfrowanie (odwracalne)” można przywrócić. Wybierz obraz wyeksportowany z ekranu Obrazy, zapisany obok niego plik „…_szyfrogram.json” i podaj klucz użyty przy eksporcie. Obszary zakryte innym sposobem pozostaną zamalowane.",
+    "image_file": "Obraz zanonimizowany",
+    "image_data": "Plik szyfrogramu (…_szyfrogram.json)",
+    "image_choose": "Wybierz plik",
+    "image_none": "nie wybrano",
+    "image_key": "Klucz użyty przy eksporcie obrazu",
+    "image_run": "Przywróć obraz",
+    "image_done": "Przywrócono zaszyfrowane obszary: {{count}}.",
+    "image_no_store": "Przywrócony obraz zawiera dane osobowe. Aplikacja go nie przechowuje: zapisuje go jako nowy plik w wybranym folderze albo daje do pobrania."
   },
   "login": {
     "intro": "Zaloguj się kontem domenowym (Active Directory).",

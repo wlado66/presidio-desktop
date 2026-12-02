@@ -105,6 +105,8 @@ def run_batch(
             exported.append(local)
             if info.note_file:
                 exported.append(local.with_name(info.note_file))
+            if info.key_file:
+                exported.append(local.with_name(info.key_file))
             clean = info.original_unchanged and info.leaked_values == 0 and not item.warnings
             row.update(
                 status="bez uwag" if clean else "do sprawdzenia",

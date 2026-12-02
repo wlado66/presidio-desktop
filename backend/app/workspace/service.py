@@ -25,6 +25,8 @@ from presidio_anonymizer import AnonymizerEngine
 
 from app.documents.base import Box, PageView, Span
 from app.documents.footnote import note_file_name
+from app.documents.image_files import ImageHandler
+from app.documents.image_reversible import sidecar_name
 from app.documents.registry import handler_for
 from app.profiles.schemas import ProfileData
 from app.text import service as text_service
@@ -464,6 +466,16 @@ class Workspace:
         protected: set[str] = set()
         keep_types = {e for e, op in profile.operators.items() if op.type == "keep"}
         default_keep = profile.default_operator.type == "keep"
+
+        def encrypted(entity: str) -> bool:
+            op = profile.operators.get(entity, profile.default_operator)
+            return op.type == "encrypt"
+
+        # Obrazy: obszary typów z operatorem „encrypt” da się przywrócić kluczem (plik
+        # szyfrogramu obok eksportu); pozostałe są zakryte nieodwracalnie.
+        reversible_image = isinstance(handler, ImageHandler) and bool(encryption_key)
+        rev_spans: dict[str, list[Span]] = {}
+        cov_spans: dict[str, list[Span]] = {}
         for segment in item.segments:
             # tylko wykrycia zaznaczone w przeglądzie (z ręcznymi dodatkami)
             selected = text_service.active(segment.detections)
@@ -477,6 +489,10 @@ class Workspace:
                 raise WorkspaceError(str(exc), 422) from exc
             replacements[segment.id] = result.text
             spans[segment.id] = _spans(selected, result.items)
+            if reversible_image:
+                rev = [d for d in selected if encrypted(d.entity_type)]
+                rev_spans[segment.id] = _spans(rev, [])
+                cov_spans[segment.id] = _spans([d for d in selected if d not in rev], [])
             for d in selected:
                 kept = d.entity_type in keep_types or (
                     default_keep and d.entity_type not in profile.operators
@@ -490,8 +506,15 @@ class Workspace:
             name = str(Path(name).with_suffix(suffix))
 
         regions: dict[int, list[Box]] = {}
+        rev_regions: dict[int, list[Box]] = {}
+        cov_regions: dict[int, list[Box]] = {}
         for r in item.regions:
-            regions.setdefault(r.page, []).append((r.x0, r.y0, r.x1, r.y1))
+            box = (r.x0, r.y0, r.x1, r.y1)
+            regions.setdefault(r.page, []).append(box)
+            target = rev_regions if encrypted(r.entity_type) else cov_regions
+            target.setdefault(r.page, []).append(box)
+        sealed = reversible_image and (any(rev_spans.values()) or any(rev_regions.values()))
+        extras: list[Path] = []
 
         def write(local: Path) -> set[str]:
             layers = handler.write_spans(copy, local, replacements, spans, regions)
@@ -499,9 +522,17 @@ class Workspace:
             if found:
                 local.unlink(missing_ok=True)  # nie wydajemy eksportu z nieprzejrzanym tekstem
                 raise UnreviewedDetectionsError(found)
+            if sealed and isinstance(handler, ImageHandler) and encryption_key:
+                data = handler.seal_reversible(
+                    copy, local, rev_spans, rev_regions, cov_spans, cov_regions, encryption_key
+                )
+                sidecar = files.unique_path(local.parent, sidecar_name(local.name))
+                with sidecar.open("xb") as f:
+                    f.write(data)
+                extras.append(sidecar)
             return protected
 
-        return self._export_with(item, name, write, target_dir, note)
+        return self._export_with(item, name, write, target_dir, note, extras)
 
     def _review_ocr_layers(
         self,
@@ -557,7 +588,9 @@ class Workspace:
         write: Callable[[Path], set[str]],
         target_dir: Path | None,
         note: list[str] | None,
+        extras: list[Path] | None = None,
     ) -> tuple[WorkItem, ExportInfo, Path]:
+        """extras: pliki dopisane przez write() obok eksportu (np. szyfrogram obrazu)."""
         copy = self.copy_path(item)
         handler = handler_for(copy)
         out_dir = self.export_dir(item)
@@ -576,6 +609,8 @@ class Workspace:
             saved_to = self._copy_to_user_folder(item, local, target_dir, name)
             if note_path is not None:
                 self._copy_to_user_folder(item, note_path, target_dir, note_path.name)
+            for extra in extras or []:  # nazwa wg zapisanego eksportu, np. „… (2)_szyfrogram”
+                self._copy_to_user_folder(item, extra, target_dir, sidecar_name(saved_to.name))
 
         # Weryfikacja: oryginał nietknięty, w eksporcie nie zostały wykryte wartości.
         original_ok = files.sha256_of(copy) == item.sha256
@@ -596,6 +631,7 @@ class Workspace:
             leaked_values=leaked,
             note_added=bool(note),
             note_file=note_path.name if note_path else None,
+            key_file=extras[0].name if extras else None,
             note_values=note_values,
         )
         with self.lock(item.id):

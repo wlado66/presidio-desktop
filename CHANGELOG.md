@@ -10,6 +10,10 @@ w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
   kliknięcie podświetla miejsce na obrazie), ręczne prostokąty do zakrycia, eksport do nowego pliku.
   Korzysta z istniejącej obsługi obrazów (OCR Tesseract pol+eng, offline).
 - Podgląd wyniku obrazu bez eksportu: `GET /api/documents/{id}/pages/{n}/preview`.
+- Odwracalne zakrycie na obrazach: przy operatorze „Szyfrowanie (odwracalne)” oryginalne piksele
+  zakrytych miejsc są szyfrowane kluczem (AES-GCM) i zapisywane obok eksportu w pliku
+  `…_szyfrogram.json`. Ekran Deanonimizacja przywraca je (sekcja „Obraz”); miejsca zakryte innymi
+  operatorami pozostają zamalowane.
 
 ## [1.1.1] - 2026-12-01
 

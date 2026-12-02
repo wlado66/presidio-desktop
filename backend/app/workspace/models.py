@@ -77,6 +77,8 @@ class ExportInfo(BaseModel):
     leaked_values: int  # wartości wykryte, które nadal występują w eksporcie
     note_added: bool = False  # dopisano przypis o wyłączeniu jawności / przypis własny
     note_file: str | None = None  # przypis w osobnym pliku (formaty bez miejsca na przypis)
+    # obraz: zaszyfrowane obszary do przywrócenia kluczem (ekran Deanonimizacja)
+    key_file: str | None = None
     note_values: int = 0  # zanonimizowane wartości, które występują w treści przypisu
 
 
