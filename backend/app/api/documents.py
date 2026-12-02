@@ -295,6 +295,17 @@ def document_page_image(item_id: str, index: int, request: Request, owner: Owner
     return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
+@router.get("/documents/{item_id}/pages/{index}/preview")
+def document_page_preview(item_id: str, index: int, request: Request, owner: OwnerDep) -> Response:
+    """Podgląd wyniku (PNG) z zamalowanymi wykryciami i prostokątami; bez zapisu eksportu."""
+    ws = _ws(request)
+    try:
+        png = ws.preview_image(ws.get(item_id, owner), index)
+    except (WorkspaceError, UnsupportedFormatError) as exc:
+        raise _err(exc) from exc
+    return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
 @router.put("/documents/{item_id}/selection", response_model=WorkItem)
 def update_selection(
     item_id: str, req: SelectionUpdate, request: Request, owner: OwnerDep

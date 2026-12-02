@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 /** Most do okna aplikacji (pywebview). W przeglądarce (tryb serwerowy) go nie ma. */
 interface DesktopApi {
-  pick_files: () => Promise<string[]>;
+  pick_files: (kind?: 'documents' | 'images') => Promise<string[]>;
   pick_folder: () => Promise<string | null>;
   /** Zamyka aplikację i uruchamia pobrany, sprawdzony instalator (false: brak instalatora). */
   install_update?: () => Promise<boolean>;
@@ -18,8 +18,8 @@ export function isDesktop(): boolean {
   return typeof window !== 'undefined' && !!window.pywebview?.api?.pick_files;
 }
 
-export async function pickFiles(): Promise<string[]> {
-  return isDesktop() ? window.pywebview!.api.pick_files() : [];
+export async function pickFiles(kind: 'documents' | 'images' = 'documents'): Promise<string[]> {
+  return isDesktop() ? window.pywebview!.api.pick_files(kind) : [];
 }
 
 export async function pickFolder(): Promise<string | null> {

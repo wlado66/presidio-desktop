@@ -128,19 +128,19 @@ class DesktopApi:
         (start or _start_detached)(str(installer))
         return True
 
-    def pick_files(self) -> list[str]:
+    def pick_files(self, kind: str = "documents") -> list[str]:
+        """Okno wyboru plików; kind="images" (ekran Obrazy) ustawia obrazy jako pierwszy filtr."""
         import webview
 
         if self._window is None:
             return []
+        documents = "Dokumenty (*.docx;*.xlsx;*.pdf;*.zipx;*.zip;*.txt;*.csv;*.xml)"
+        images = "Obrazy (*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.bmp)"
+        first, second = (images, documents) if kind == "images" else (documents, images)
         result = self._window.create_file_dialog(  # type: ignore[attr-defined]
             webview.FileDialog.OPEN,
             allow_multiple=True,
-            file_types=(
-                "Dokumenty (*.docx;*.xlsx;*.pdf;*.zipx;*.zip;*.txt;*.csv;*.xml)",
-                "Obrazy (*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.bmp)",
-                "Wszystkie pliki (*.*)",
-            ),
+            file_types=(first, second, "Wszystkie pliki (*.*)"),
         )
         return list(result or [])
 

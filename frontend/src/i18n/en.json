@@ -268,6 +268,26 @@
     "warnings": "Notes about this file:",
     "ocr_missing": "Tesseract OCR is missing: scanned PDFs and images cannot be read. PDFs with a text layer work normally."
   },
+  "images": {
+    "open": "Open images",
+    "drop": "Drag images here (JPG, PNG, TIFF, BMP) or click “Open images”.",
+    "unsupported": "Only JPG, PNG, TIFF and BMP images can be opened on this screen. Skipped: {{names}}. Open other files on the “Documents” screen.",
+    "list": "Working images",
+    "empty": "No working images yet.",
+    "select_item": "Select an image from the list or open a new one.",
+    "ocr_missing": "Tesseract OCR with Polish is missing: images cannot be loaded or read. Ask your administrator to install OCR.",
+    "analyzing": "Reading text (OCR) and analysis: {{done}} of {{total}}",
+    "export_button": "Export image with data covered",
+    "review_hint": "Uncheck detections you do not want covered. Click a row to highlight its location in the image.",
+    "no_detections": "No personal data was detected in this image. Check it visually and mark areas manually if needed.",
+    "original_title": "Original",
+    "original_hint": "Drag on the image to add a rectangle to cover (e.g. signature, stamp, face). Click a frame to remove it.",
+    "result_title": "Result (preview)",
+    "result_hint": "This is how the export will look: selected detections and rectangles are painted black.",
+    "result_loading": "Preparing preview…",
+    "result_alt": "Result preview, page {{n}}",
+    "row_hint": "Click a row to highlight the detection on the original; click again to turn the highlight off."
+  },
   "batch": {
     "source": "Source files",
     "pick_folder": "Choose folder",

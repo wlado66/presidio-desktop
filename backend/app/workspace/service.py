@@ -412,6 +412,22 @@ class Workspace:
         copy = self.copy_path(item)
         return handler_for(copy).render_page(copy, index, max_px)
 
+    def preview_image(self, item: WorkItem, index: int, max_px: int = 1400) -> bytes:
+        """Podgląd wyniku strony/klatki: zaznaczone wykrycia i prostokąty zamalowane.
+
+        Nic nie zapisuje (ani eksportu, ani pliku pośredniego); oryginał i kopia robocza
+        są tylko czytane.
+        """
+        copy = self.copy_path(item)
+        handler = handler_for(copy)
+        segment_id = next((p.segment_id for p in handler.pages(copy) if p.index == index), None)
+        spans: list[Span] = []
+        for segment in item.segments:
+            if segment.id == segment_id:
+                spans = _spans(text_service.active(segment.detections), [])
+        boxes: list[Box] = [(r.x0, r.y0, r.x1, r.y1) for r in item.regions if r.page == index]
+        return handler.render_redacted(copy, index, spans, boxes, max_px)
+
     def set_included(
         self, item_id: str, owner: str, included: bool, entity_types: list[str] | None = None
     ) -> WorkItem:

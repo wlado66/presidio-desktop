@@ -45,6 +45,13 @@ const useStyles = makeStyles({
     border: `2px solid ${tokens.colorPaletteRedBorder2}`,
     opacity: 0.7,
   },
+  highlight: {
+    position: 'absolute',
+    pointerEvents: 'none',
+    outline: `3px solid ${tokens.colorBrandStroke1}`,
+    outlineOffset: '2px',
+    backgroundColor: 'rgba(255, 214, 0, 0.35)',
+  },
   drawing: {
     position: 'absolute',
     border: `2px dashed ${tokens.colorPaletteRedBorder2}`,
@@ -88,6 +95,12 @@ function point(x: number, y: number): PositioningVirtualElement {
 const pct = (v: number) => `${(v * 100).toFixed(3)}%`;
 const MIN_SIZE = 0.005;
 
+/** Wykrycie wskazane na liście (podświetlane na obrazie). */
+export interface DetectionRef {
+  segmentId: string;
+  index: number;
+}
+
 interface Props {
   itemId: string;
   detections: Record<string, Detection[]>;
@@ -96,6 +109,15 @@ interface Props {
   onAddRegion: (region: Region) => void;
   onRemoveRegion: (index: number) => void;
   onRemoveDetection: (segmentId: string, index: number) => void;
+  /** Wykrycie do podświetlenia (także odznaczone); przełącza na jego stronę. */
+  highlight?: DetectionRef | null;
+  /** Bieżąca strona sterowana z zewnątrz (np. wspólna z podglądem wyniku). */
+  page?: number;
+  onPageChange?: (page: number) => void;
+  /** Wczytane strony (np. do liczby stron w podglądzie wyniku). */
+  onPagesLoaded?: (pages: PageInfo[]) => void;
+  title?: string;
+  hint?: string;
 }
 
 /**
@@ -110,11 +132,26 @@ export function PageRegions({
   onAddRegion,
   onRemoveRegion,
   onRemoveDetection,
+  highlight,
+  page: controlledPage,
+  onPageChange,
+  onPagesLoaded,
+  title,
+  hint,
 }: Props) {
   const styles = useStyles();
   const { t } = useTranslation();
   const [pages, setPages] = useState<PageInfo[] | null>(null);
-  const [index, setIndex] = useState(0);
+  const [ownIndex, setOwnIndex] = useState(0);
+  const index = controlledPage ?? ownIndex;
+  const pageChange = useRef(onPageChange);
+  pageChange.current = onPageChange;
+  const pagesLoaded = useRef(onPagesLoaded);
+  pagesLoaded.current = onPagesLoaded;
+  const setIndex = (n: number) => {
+    setOwnIndex(n);
+    pageChange.current?.(n);
+  };
   const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [hit, setHit] = useState<Hit | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -122,15 +159,31 @@ export function PageRegions({
   useEffect(() => {
     let active = true;
     setPages(null);
-    setIndex(0);
+    setOwnIndex(0);
+    pageChange.current?.(0);
     documentsApi.pages(itemId).then(
-      (p) => active && setPages(p),
+      (p) => {
+        if (!active) return;
+        setPages(p);
+        pagesLoaded.current?.(p);
+      },
       () => active && setPages([]),
     );
     return () => {
       active = false;
     };
   }, [itemId]);
+
+  // Wskazane wykrycie z innej strony: przełącz na stronę z jego fragmentem.
+  useEffect(() => {
+    if (!highlight || !pages) return;
+    const target = pages.find((p) => p.segment_id === highlight.segmentId);
+    if (target && target.index !== index) {
+      setOwnIndex(target.index);
+      pageChange.current?.(target.index);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tylko przy zmianie wskazania
+  }, [highlight, pages]);
 
   const page = pages?.[index];
   const boxes = useMemo(() => {
@@ -140,6 +193,15 @@ export function PageRegions({
       d.excluded ? [] : detectionBoxes(page, d).map((box) => ({ box, d, i, segmentId })),
     );
   }, [page, detections]);
+  const highlighted = useMemo(() => {
+    if (!highlight || !page || page.segment_id !== highlight.segmentId) return [];
+    const d = detections[highlight.segmentId]?.[highlight.index];
+    return d ? detectionBoxes(page, d) : [];
+  }, [highlight, page, detections]);
+  const highlightRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    highlightRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [highlighted]);
 
   if (pages === null) return <Spinner size="tiny" label={t('review.pages.loading')} />;
   if (!pages.length || !page) return null;
@@ -156,8 +218,8 @@ export function PageRegions({
 
   return (
     <div className={styles.wrap}>
-      <Body1Strong>{t('review.pages.title')}</Body1Strong>
-      <Caption1>{t('review.pages.hint')}</Caption1>
+      <Body1Strong>{title ?? t('review.pages.title')}</Body1Strong>
+      <Caption1>{hint ?? t('review.pages.hint')}</Caption1>
       <div className={styles.bar}>
         <Button
           size="small"
@@ -247,6 +309,20 @@ export function PageRegions({
               height: pct(r.y1 - r.y0),
             }}
             onClick={(e) => setHit({ kind: 'area', index: i, x: e.clientX, y: e.clientY })}
+          />
+        ))}
+        {highlighted.map((box, k) => (
+          <div
+            key={`h${k}`}
+            ref={k === 0 ? highlightRef : undefined}
+            className={styles.highlight}
+            data-testid="detection-highlight"
+            style={{
+              left: pct(box[0]),
+              top: pct(box[1]),
+              width: pct(box[2] - box[0]),
+              height: pct(box[3] - box[1]),
+            }}
           />
         ))}
         {drag && (

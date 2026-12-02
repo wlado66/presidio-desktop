@@ -133,6 +133,29 @@ Jak wygląda wynik:
 - **Paczka Legislatora** – wynikiem jest `<nazwa>_zanonimizowany.zip` z dokumentami do publikacji
   (`akt.docx` oraz PDF-y aktu, uzasadnienia i załączników). Pliki techniczne i podpis są pomijane.
 
+## 5a. Obrazy
+
+Ekran **Obrazy** służy do zakrywania danych osobowych na zdjęciach i skanach JPG, PNG, TIFF i BMP.
+Obowiązują te same zasady co w dokumentach: oryginał tylko do odczytu, praca na pliku roboczym,
+wynik zawsze w nowym pliku.
+
+1. Kliknij „Otwórz obrazy” albo przeciągnij obrazy na ekran. Inne pliki (np. DOCX) są pomijane
+   z komunikatem – otwórz je na ekranie Dokumenty.
+2. Wybierz profil i kliknij „Wykryj dane osobowe”. Tekst odczytuje lokalny OCR (Tesseract, język
+   polski i angielski), bez połączenia z internetem.
+3. Po lewej jest **oryginał** z kolorowymi ramkami wykryć, po prawej **wynik (podgląd)** – dokładnie
+   tak, jak będzie wyglądał eksport. Podgląd odświeża się po każdej zmianie.
+4. Na liście wykryć widać typ danych i pewność. Odznacz wykrycie, którego nie chcesz zakrywać.
+   Kliknij wiersz, aby podświetlić jego miejsce na oryginale (ponowne kliknięcie wyłącza
+   podświetlenie).
+5. Przeciągnij myszą po oryginale, żeby dodać prostokąt do zakrycia (np. podpis, pieczątka, twarz).
+   Kliknij ramkę, żeby ją usunąć. Cofnij/Ponów (Ctrl+Z / Ctrl+Y) działa jak w dokumentach.
+6. Kliknij „Eksportuj obraz z zakrytymi danymi”. Powstaje plik `<nazwa>_zanonimizowany.<rozszerzenie>`
+   bez metadanych (EXIF). OCR nie rozpoznaje podpisów, twarzy ani pieczątek – zawsze obejrzyj podgląd.
+
+Obrazy otwarte na ekranie Obrazy są widoczne także w Dokumentach (to te same pliki robocze).
+Analiza, ręczne zmiany i eksport trafiają do dziennika (bez treści).
+
 ## 6. Przypis o wyłączeniu jawności (art. 8 ust. 5 UDIP)
 
 Przy eksporcie możesz zaznaczyć „Dodaj przypis o wyłączeniu jawności”. Przypis zawiera imię i nazwisko
