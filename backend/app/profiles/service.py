@@ -1,10 +1,12 @@
 """Operacje na profilach."""
 
+import regex
 import yaml
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.regex_safety import PRESIDIO_FLAGS, UnsafeRegexError, ensure_safe_regex
 from app.db.models import Profile
 from app.profiles.schemas import BUILTIN_PROFILES, ProfileData, ProfileOut
 
@@ -42,7 +44,25 @@ def get_profile(session: Session, profile_id: int) -> Profile:
     return row
 
 
+def check_regexes(data: ProfileData) -> None:
+    """Lista dozwolona w trybie „regex”: każdy wpis musi być poprawnym i szybkim wzorcem
+    (Presidio łączy je w jedno wyrażenie i stosuje do każdego wykrycia; ReDoS)."""
+    if data.allow_list_match != "regex":
+        return
+    for entry in data.allow_list:
+        try:
+            regex.compile(entry, PRESIDIO_FLAGS)
+            ensure_safe_regex(entry)
+        except regex.error as exc:
+            raise ProfileError(
+                f"Lista dozwolona: „{entry[:60]}” nie jest poprawnym wyrażeniem regularnym.", 422
+            ) from exc
+        except UnsafeRegexError as exc:
+            raise ProfileError(f"Lista dozwolona: „{entry[:60]}”. {exc}", 422) from exc
+
+
 def create_profile(session: Session, data: ProfileData) -> ProfileOut:
+    check_regexes(data)
     row = Profile(name=data.name, builtin=False, data=data.model_dump())
     session.add(row)
     _commit(session)
@@ -53,6 +73,7 @@ def update_profile(session: Session, profile_id: int, data: ProfileData) -> Prof
     row = get_profile(session, profile_id)
     if row.builtin:
         raise ProfileError("Profilu wbudowanego nie można zmieniać. Utwórz kopię.", 409)
+    check_regexes(data)
     row.name = data.name
     row.data = data.model_dump()
     _commit(session)
@@ -94,6 +115,10 @@ def export_yaml(row: Profile) -> str:
 
 def import_yaml(session: Session, text: str) -> ProfileOut:
     try:
+        # Profil nie potrzebuje kotwic i aliasów YAML; odrzucamy je, bo zagnieżdżone aliasy
+        # („billion laughs”) rozrastają się wykładniczo przy walidacji.
+        if any(isinstance(event, yaml.AliasEvent) for event in yaml.parse(text)):
+            raise ProfileError("Plik YAML zawiera aliasy (*), które nie są obsługiwane.", 422)
         raw = yaml.safe_load(text)
     except yaml.YAMLError as exc:
         raise ProfileError(f"Niepoprawny plik YAML: {exc}") from exc

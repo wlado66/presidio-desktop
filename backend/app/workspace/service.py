@@ -23,6 +23,7 @@ from typing import Any
 from presidio_analyzer import AnalyzerEngine
 from presidio_anonymizer import AnonymizerEngine
 
+from app.core.safe_errors import public_message
 from app.documents.base import Box, PageView, Span
 from app.documents.footnote import note_file_name
 from app.documents.image_files import ImageHandler
@@ -314,7 +315,7 @@ class Workspace:
             item.warnings = handler.warnings(copy)
         except Exception as exc:
             files.remove_tree(self._dir(item.id))
-            raise WorkspaceError(f"Nie udało się odczytać pliku: {exc}") from exc
+            raise WorkspaceError(f"Nie udało się odczytać pliku: {public_message(exc)}") from exc
         item.segments = [SegmentState(id=s.id, location=s.location, text=s.text) for s in segments]
         self.save(item)
         return item

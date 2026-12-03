@@ -22,6 +22,7 @@ from docx.oxml.ns import qn
 from docx.shared import Pt
 from lxml import etree
 
+from app.documents.archive_limits import check_office_package
 from app.documents.base import DocumentHandler, Segment
 
 _PART_RE = re.compile(r"^/word/(document|header\d*|footer\d*|comments|footnotes|endnotes)\.xml$")
@@ -44,6 +45,19 @@ class _Piece:
     text: str
 
 
+# Części DOCX trzymane przez python-docx jako blob parsujemy jawnie bez encji zewnętrznych,
+# DTD i sieci (XXE); python-docx dla swoich części używa parsera z resolve_entities=False.
+_SAFE_PARSER = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
+
+
+def load_docx(path: Path) -> Any:
+    """Otwiera DOCX po kontroli archiwum (bomba ZIP). Plik zamykamy sami także po błędzie
+    parsowania (na Windows otwarty plik blokowałby usunięcie kopii roboczej)."""
+    check_office_package(path)
+    with open(path, "rb") as f:
+        return docx.Document(f)
+
+
 class _XmlPart:
     """Część pakietu DOCX z dostępem do drzewa XML (także dla części trzymanych jako blob)."""
 
@@ -51,7 +65,9 @@ class _XmlPart:
         self.part = part
         self.key = str(part.partname).rsplit("/", 1)[1].removesuffix(".xml")
         self._has_element = hasattr(part, "_element")
-        self.root = part._element if self._has_element else etree.fromstring(part.blob)
+        self.root = (
+            part._element if self._has_element else etree.fromstring(part.blob, _SAFE_PARSER)
+        )
 
     @property
     def label(self) -> str:
@@ -211,7 +227,7 @@ class DocxHandler(DocumentHandler):
     extensions = (".docx",)
 
     def _open(self, source: Path) -> tuple[Any, list[_XmlPart]]:
-        document = docx.Document(str(source))
+        document = load_docx(source)
         parts = _parts(document)
         for part in parts:
             _accept_tracked_changes(part.root)
@@ -239,7 +255,7 @@ class DocxHandler(DocumentHandler):
         document.save(str(target))
 
     def append_note(self, path: Path, lines: list[str]) -> bool:
-        document = docx.Document(str(path))
+        document = load_docx(path)
         for i, line in enumerate(lines):
             paragraph = document.add_paragraph()
             if i == 0:
@@ -251,7 +267,7 @@ class DocxHandler(DocumentHandler):
         return True
 
     def all_text(self, path: Path) -> str:
-        document = docx.Document(str(path))
+        document = load_docx(path)
         texts = [
             "".join(t.text or "" for t in p.root.iter(W_T, qn("w:delText")))
             for p in _parts(document)

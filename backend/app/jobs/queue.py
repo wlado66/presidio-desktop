@@ -17,6 +17,7 @@ from typing import Any, Literal
 from pydantic import BaseModel
 from sqlalchemy.orm import sessionmaker
 
+from app.core.safe_errors import public_message
 from app.db.models import Job
 
 logger = logging.getLogger(__name__)
@@ -73,7 +74,12 @@ class JobQueue:
             result = func(JobContext(self, job_id))
         except Exception as exc:  # noqa: BLE001 – błąd zapisujemy w zadaniu
             logger.exception("Zadanie %s zakończone błędem", job_id)
-            self._update(job_id, status="error", message=str(exc), finished_at=datetime.now(UTC))
+            self._update(
+                job_id,
+                status="error",
+                message=public_message(exc),  # baza: bez treści dokumentów
+                finished_at=datetime.now(UTC),
+            )
             return
         self._update(job_id, status="done", result=result, finished_at=datetime.now(UTC))
 

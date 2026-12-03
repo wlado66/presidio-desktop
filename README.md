@@ -42,6 +42,9 @@ Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
 - **Izolacja**: każdy użytkownik widzi tylko swoje pliki robocze, zadania i wyniki wsadowe. Ścieżki na dysku serwera (otwieranie z folderu, zapis do folderu) są tylko w trybie stanowiskowym.
 - **HTTPS** wymagany (uvicorn z certyfikatem PEM, nagłówek HSTS), nagłówki bezpieczeństwa (CSP, X-Frame-Options, nosniff) w obu trybach. Bez certyfikatu i konfiguracji logowania serwer nie wystartuje. Tryb stanowiskowy odmawia startu poza 127.0.0.1.
 - **Tryb stanowiskowy: tylko okno aplikacji ma dostęp do API.** Launcher tworzy w pamięci jednorazowy token wejścia, okno wymienia go na ciasteczko `HttpOnly; SameSite=Strict` z osobnym sekretem. Backend sprawdza też nagłówki `Host` (`127.0.0.1:<port>`, ochrona przed DNS rebinding) i `Origin` (żądania zmieniające dane). Strony WWW i inni użytkownicy komputera nie mają dostępu (`backend/app/auth/station.py`).
+- **Pliki od użytkowników**: limity archiwów ZIP/ZIPX/DOCX/XLSX przed rozpakowaniem (bomby ZIP, `backend/app/documents/archive_limits.py`), XML bez encji zewnętrznych i DTD (XXE), wzorce regex administratora sprawdzane pod kątem ReDoS (`backend/app/core/regex_safety.py`).
+- **Bez danych osobowych w dzienniku i bazie**: tracebacki bez treści komunikatów wyjątków, w tabeli zadań i raportach tylko komunikaty aplikacji (`backend/app/core/safe_errors.py`). Testy: `backend/tests/test_security_*.py`.
+- **CI**: `pip-audit` i `npm audit` (zależności), CodeQL (Python, TypeScript, workflowy).
 - **Dziennik audytu** i ekran „Dziennik i statystyki” (administrator): użytkownik, czas, nazwa pliku, operacja, liczby wykryć wg typu, bez wartości. Statystyki z 30 dni.
 - **Usługa Windows**: `installer/winsw/Anonimizator.xml` (WinSW), start `python -m app.server`.
 - **Test obciążeniowy**: `backend/tests/load/locustfile.py` (10 użytkowników, tekst 5 000 znaków), uruchamiany ręcznie przeciw serwerowi.

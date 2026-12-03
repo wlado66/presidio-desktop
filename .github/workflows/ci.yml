@@ -49,3 +49,31 @@ jobs:
           name: playwright-test-results
           path: frontend/test-results/
           retention-days: 7
+
+  # Znane podatności w zależnościach. Bazy podatności są pobierane tylko w CI
+  # (aplikacja działa offline; to nie dotyczy działania programu).
+  dependencies-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: pip-audit (zależności Pythona z uv.lock, także instalator i okno)
+        run: |
+          uv export --frozen --no-hashes --no-emit-project --all-extras --format requirements-txt -o requirements-audit.txt
+          uvx pip-audit -r requirements-audit.txt --no-deps --disable-pip --progress-spinner off
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: npm audit – zależności interfejsu w paczce (blokuje od poziomu critical)
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=critical
+      - name: npm audit – pełny raport (bez blokowania, w podsumowaniu zadania)
+        if: always()
+        working-directory: frontend
+        run: |
+          {
+            echo "## npm audit (wszystkie zależności)"
+            echo '```'
+            npm audit || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

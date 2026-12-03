@@ -25,6 +25,7 @@ dependencies = [
     "presidio-structured>=0.0.6",
     "ldap3>=2.9",
     "argon2-cffi>=23.1",
+    "regex>=2024.11",  # ReDoS: kontrola wzorców tym samym silnikiem co Presidio (z limitem czasu)
 ]
 
 [project.scripts]
