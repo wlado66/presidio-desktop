@@ -3,33 +3,23 @@
 Format: każda wersja ma sekcję `## [X.Y.Z] - RRRR-MM-DD`. Treść sekcji staje się opisem wydania
 w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
 
-## [Niewydane]
+## [1.2.0] - 2026-12-03
 
-- Nowy ekran **Rozpoznawacze** (wcześniej zaślepka „Ta funkcja pojawi się w kolejnym etapie”):
-  włączanie i wyłączanie rozpoznawaczy wbudowanych oraz kreator własnych (wzorce z pewnością, słowa
-  zawsze wykrywane, słowa kontekstowe, rozróżnianie wielkości liter) z testem na żywo. Ustawienia
-  dotyczą całej aplikacji; w trybie serwerowym zmienia je administrator. Własne typy danych pojawiają
-  się w profilach. API: `/api/recognizers` (lista, `builtin/{nazwa}`, `custom`, `test`), tabele
-  `custom_recognizers` i `disabled_recognizers` (migracja 0005).
-- Błędy walidacji z serwera (422) są pokazywane czytelnym komunikatem zamiast „HTTP 422”.
-- Nowy ekran **Obrazy** (JPG, PNG, TIFF, BMP): otwieranie i przeciąganie plików, wybór profilu,
-  oryginał obok podglądu wyniku z zakrytymi danymi, lista wykryć z typem i pewnością (odznaczanie,
-  kliknięcie podświetla miejsce na obrazie), ręczne prostokąty do zakrycia, eksport do nowego pliku.
-  Korzysta z istniejącej obsługi obrazów (OCR Tesseract pol+eng, offline).
-- Podgląd wyniku obrazu bez eksportu: `GET /api/documents/{id}/pages/{n}/preview`.
-- Odwracalne zakrycie na obrazach: przy operatorze „Szyfrowanie (odwracalne)” oryginalne piksele
-  zakrytych miejsc są szyfrowane kluczem (AES-GCM) i zapisywane obok eksportu w pliku
-  `…_szyfrogram.json`. Ekran Deanonimizacja przywraca je (sekcja „Obraz”); miejsca zakryte innymi
-  operatorami pozostają zamalowane.
-- Deanonimizacja plików (sekcja „Plik”, zastępuje sekcję „Obraz”): DOCX, XLSX, TXT i CSV są
-  odszyfrowywane na miejscu (DOCX z zachowaniem formatowania), PDF i obrazy z plikiem
+Nowe ekrany Obrazy i Rozpoznawacze oraz deanonimizacja całych plików.
+
+- Nowy ekran **Rozpoznawacze**: włączanie i wyłączanie rozpoznawaczy wbudowanych oraz kreator
+  własnych (np. dla znaku sprawy): wzorce z pewnością, słowa zawsze wykrywane, słowa kontekstowe,
+  rozróżnianie wielkości liter i test na żywo. Ustawienia dotyczą całej aplikacji (w trybie
+  serwerowym zmienia je administrator), a własne typy danych pojawiają się w profilach.
+- Nowy ekran **Obrazy** (JPG, PNG, TIFF, BMP): oryginał obok podglądu wyniku z zakrytymi danymi,
+  lista wykryć z podświetleniem miejsca na obrazie, odznaczanie wykryć, ręczne prostokąty do
+  zakrycia i eksport do nowego pliku.
+- **Szyfrowanie (odwracalne) w obrazach i PDF**: zaszyfrowane miejsca są zapisywane kluczem w pliku
+  `…_szyfrogram.json` obok eksportu. Miejsca zakryte innym sposobem pozostają zakryte na stałe.
+- **Deanonimizacja plików** (ekran Deanonimizacja, sekcja „Plik”): DOCX, XLSX, TXT i CSV są
+  odszyfrowywane bezpośrednio (DOCX z zachowaniem formatowania), PDF i obrazy razem z plikiem
   `…_szyfrogram.json`. Wynik to nowy plik `<nazwa>_odszyfrowany.<rozszerzenie>`.
-- Odwracalne szyfrowanie w PDF: szyfrogram nie mieści się w polu redakcji, więc strony z danymi
-  zaszyfrowanymi trafiają (zaszyfrowane AES-GCM, zakryte tylko w miejscach innych operatorów) do pliku
-  `…_szyfrogram.json` obok eksportu; przywrócenie podmienia te strony. Szyfrogram powstaje po
-  dopisaniu przypisu, więc pasuje do pliku z przypisem.
-- API: `POST /api/deanonymize/file` (plik, opcjonalnie `data` z szyfrogramem, klucz) zastępuje
-  `POST /api/deanonymize/image`; nagłówek `X-Restored-Count`.
+- Czytelniejsze komunikaty błędów przy niepoprawnych danych w formularzach.
 
 ## [1.1.1] - 2026-12-01
 
