@@ -25,6 +25,7 @@ from app.api import (
 )
 from app.auth.middleware import auth_middleware
 from app.auth.service import LoginThrottle, purge_sessions
+from app.auth.station import StationGuard
 from app.core.config import Mode, Settings, get_settings
 from app.core.offline import enforce_offline
 from app.db.session import Database, run_migrations
@@ -50,8 +51,15 @@ class SpaStaticFiles(StaticFiles):
             return await super().get_response("index.html", scope)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    """Buduje aplikację. Parametr settings ułatwia testy."""
+def create_app(
+    settings: Settings | None = None, station_guard: StationGuard | None = None
+) -> FastAPI:
+    """Buduje aplikację. Parametr settings ułatwia testy.
+
+    ``station_guard`` (tylko tryb stanowiskowy, podaje go launcher) chroni lokalne API przed
+    stronami WWW i innymi użytkownikami komputera. Bez niego (``anonimizator-server`` przy
+    pracy nad interfejsem) API stanowiska jest otwarte dla wszystkich procesów lokalnych.
+    """
     settings = settings or get_settings()
     enforce_offline()
 
@@ -79,6 +87,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/api/openapi.json",
     )
     app.state.settings = settings
+    app.state.station_guard = station_guard
     ocr.configure(settings.tesseract_cmd, settings.ocr_languages, settings.ocr_dpi)
     app.state.engines = PresidioEngines(settings.languages, settings.nlp_config_file)
     settings.data_dir.mkdir(parents=True, exist_ok=True)

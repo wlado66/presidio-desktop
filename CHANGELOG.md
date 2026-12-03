@@ -3,6 +3,14 @@
 Format: każda wersja ma sekcję `## [X.Y.Z] - RRRR-MM-DD`. Treść sekcji staje się opisem wydania
 w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
 
+## [Niewydane]
+
+- **Ochrona lokalnego API w trybie stanowiskowym**: usługa na 127.0.0.1 przyjmuje żądania tylko
+  z okna aplikacji. Okno dostaje przy starcie jednorazowy token, a w zamian ciasteczko
+  `HttpOnly; SameSite=Strict`. Strony WWW otwarte w przeglądarce (także przez podstawienie
+  adresu DNS) i inni użytkownicy tego samego komputera nie mają już dostępu do plików roboczych
+  ani do otwierania plików z dysku.
+
 ## [1.2.0] - 2026-12-03
 
 Nowe ekrany Obrazy i Rozpoznawacze oraz deanonimizacja całych plików.
