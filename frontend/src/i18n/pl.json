@@ -536,7 +536,7 @@
     "kind_other": "algorytm",
     "enabled": "Włączony",
     "definition": "Definicja",
-    "definition_summary": "wzorce: {{patterns}}, słowa: {{words}}, kontekst: {{context}}",
+    "definition_summary": "wzorce: {{patterns}}, słowa: {{words}}, kontekst: {{contextWords}}",
     "patterns": "Wzorce (wyrażenia regularne)",
     "patterns_hint": "Każdy wzorzec ma pewność od 0,01 do 1. Słowa kontekstowe w pobliżu podnoszą pewność, więc niepewnym wzorcom daj niski wynik (np. 0,4).",
     "pattern_name": "Nazwa wzorca",

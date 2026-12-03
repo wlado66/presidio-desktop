@@ -209,7 +209,7 @@ export function RecognizersPage() {
                     {t('recognizers.definition_summary', {
                       patterns: r.patterns.length,
                       words: r.deny_list.length,
-                      context: r.context.length,
+                      contextWords: r.context.length,
                     })}
                   </TableCell>
                   <TableCell>

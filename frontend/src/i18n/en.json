@@ -536,7 +536,7 @@
     "kind_other": "algorithm",
     "enabled": "Enabled",
     "definition": "Definition",
-    "definition_summary": "patterns: {{patterns}}, words: {{words}}, context: {{context}}",
+    "definition_summary": "patterns: {{patterns}}, words: {{words}}, context: {{contextWords}}",
     "patterns": "Patterns (regular expressions)",
     "patterns_hint": "Each pattern has a confidence from 0.01 to 1. Context words nearby raise the confidence, so give uncertain patterns a low score (e.g. 0.4).",
     "pattern_name": "Pattern name",

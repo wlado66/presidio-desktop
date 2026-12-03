@@ -21,6 +21,9 @@ w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
 - **Dziennik i baza bez danych z dokumentów**: dziennik techniczny zapisuje przebieg błędu
   bez treści komunikatów wyjątków, a do bazy i raportów trafiają tylko komunikaty aplikacji.
   Szczegółowe komunikaty Presidio (zawierające słowa z tekstu) są wyłączone na stałe.
+- **Aktualizacja bibliotek interfejsu** z poprawkami bezpieczeństwa: react-router 7.18
+  (m.in. otwarte przekierowania i ReDoS w dopasowaniu ścieżek) oraz i18next 27
+  z react-i18next 18. Zależności dołączane do aplikacji nie mają znanych podatności.
 
 ## [1.2.0] - 2026-12-03
 

@@ -68,9 +68,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: npm audit – zależności interfejsu w paczce (blokuje od poziomu critical)
+      - name: npm audit – zależności interfejsu w paczce (blokuje od poziomu high)
         working-directory: frontend
-        run: npm audit --omit=dev --audit-level=critical
+        run: npm audit --omit=dev --audit-level=high
       - name: npm audit – pełny raport (bez blokowania, w podsumowaniu zadania)
         if: always()
         working-directory: frontend
