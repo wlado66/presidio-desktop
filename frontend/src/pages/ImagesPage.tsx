@@ -435,6 +435,12 @@ export function ImagesPage() {
               </Button>
             </div>
 
+            {needsKey && (
+              <MessageBar intent="info" layout="multiline">
+                <MessageBarBody>{t('images.reversible_info')}</MessageBarBody>
+              </MessageBar>
+            )}
+
             {progress && (
               <Field
                 validationState="none"

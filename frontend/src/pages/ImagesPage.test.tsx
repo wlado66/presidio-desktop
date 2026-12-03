@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import '../i18n';
-import { mockApi } from '../testUtils';
+import { PROFILES, mockApi } from '../testUtils';
 import { ImagesPage } from './ImagesPage';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -216,4 +216,50 @@ test('przeciągnięty obraz jest wgrywany i otwierany', async () => {
     expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/upload'))).toBe(true),
   );
   expect(await screen.findByTestId('page-sheet')).toBeInTheDocument();
+});
+
+test('profil z szyfrowaniem: informacja o odwracalności i plik szyfrogramu przy eksporcie', async () => {
+  const encrypting = [
+    {
+      ...PROFILES[0],
+      default_operator: { type: 'encrypt', params: {} },
+    },
+  ];
+  const fetchMock = setup({
+    'GET /api/profiles': () => encrypting,
+    'POST /api/documents/img1/export': () => ({
+      export: {
+        filename: 'wniosek_zanonimizowany.png',
+        created_at: '2026-12-02T10:01:00Z',
+        saved_to: null,
+        original_unchanged: true,
+        leaked_values: 0,
+        note_added: false,
+        note_file: null,
+        note_values: 0,
+        key_file: 'wniosek_zanonimizowany_szyfrogram.json',
+      },
+      download_url: '/api/documents/img1/exports/wniosek_zanonimizowany.png',
+    }),
+  });
+  render(<ImagesPage />);
+  await openImage();
+  expect(
+    await screen.findByText(/Obraz przywrócisz na ekranie Deanonimizacja/),
+  ).toBeInTheDocument();
+  const exportButton = screen.getByRole('button', { name: 'Eksportuj obraz z zakrytymi danymi' });
+  expect(exportButton).toBeDisabled(); // bez klucza
+  fireEvent.change(screen.getByLabelText(/Klucz/), { target: { value: 'k'.repeat(16) } });
+  await waitFor(() => expect(exportButton).not.toBeDisabled());
+  fireEvent.click(exportButton);
+  expect(
+    await screen.findByText(
+      /Plik do przywrócenia zaszyfrowanych obszarów: wniosek_zanonimizowany_szyfrogram\.json/,
+    ),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: 'Pobierz wniosek_zanonimizowany_szyfrogram.json' }),
+  ).toBeInTheDocument();
+  const exp = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/img1/export'));
+  expect(JSON.parse(String(exp![1]!.body)).encryption_key).toBe('k'.repeat(16));
 });

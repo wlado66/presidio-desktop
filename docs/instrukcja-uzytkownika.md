@@ -153,6 +153,12 @@ wynik zawsze w nowym pliku.
 6. Kliknij „Eksportuj obraz z zakrytymi danymi”. Powstaje plik `<nazwa>_zanonimizowany.<rozszerzenie>`
    bez metadanych (EXIF). OCR nie rozpoznaje podpisów, twarzy ani pieczątek – zawsze obejrzyj podgląd.
 
+**Odwracalne zakrycie.** Jeśli profil używa sposobu „Szyfrowanie (odwracalne)”, podaj klucz
+(16, 24 albo 32 znaki) przed eksportem. Na obrazie te dane też są zamalowane, ale ich oryginalny
+wygląd aplikacja szyfruje kluczem i zapisuje obok eksportu w pliku `…_szyfrogram.json`. Przechowuj
+ten plik razem z obrazem; obraz przywrócisz na ekranie Deanonimizacja (rozdział 8). Dane z innymi
+sposobami anonimizacji są zakrywane nieodwracalnie.
+
 Obrazy otwarte na ekranie Obrazy są widoczne także w Dokumentach (to te same pliki robocze).
 Analiza, ręczne zmiany i eksport trafiają do dziennika (bez treści).
 
@@ -192,6 +198,13 @@ Ekran **Deanonimizacja** jest dostępny tylko dla osób uprawnionych. Działa wy
 zanonimizowanych sposobem „Szyfrowanie (odwracalne)”: wklej tekst, podaj klucz użyty przy anonimizacji
 (16, 24 albo 32 znaki) i kliknij „Odszyfruj”. Bez właściwego klucza danych nie da się odzyskać. Klucza
 aplikacja nie zapisuje, więc przechowuj go bezpiecznie poza aplikacją.
+
+**Obraz.** Obszary obrazu zakryte sposobem „Szyfrowanie (odwracalne)” (rozdział 5a) przywrócisz
+w sekcji „Obraz”: wybierz wyeksportowany obraz, zapisany obok niego plik `…_szyfrogram.json`, podaj
+klucz i kliknij „Przywróć obraz”. Obraz musi być dokładnie tym plikiem, który powstał przy eksporcie
+(po edycji lub ponownym zapisie aplikacja go nie przyjmie). Obszary zakryte innym sposobem zostają
+zamalowane. Przywrócony obraz zapisuje się jako nowy plik `<nazwa>_odszyfrowany.<rozszerzenie>`
+w wybranym folderze (w przeglądarce: do pobrania); aplikacja go nie przechowuje.
 
 ## 9. Dziennik i statystyki (administrator)
 

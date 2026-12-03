@@ -96,6 +96,17 @@ export function setCsrfToken(token: string | null) {
 
 export const UNAUTHORIZED_EVENT = 'anonimizator:unauthorized';
 
+async function apiError(resp: Response): Promise<ApiError> {
+  let message = `HTTP ${resp.status}`;
+  try {
+    const body = (await resp.json()) as { detail?: unknown };
+    if (typeof body.detail === 'string') message = body.detail;
+  } catch {
+    // brak treści JSON
+  }
+  return new ApiError(resp.status, message);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method ?? 'GET').toUpperCase();
   const headers = new Headers(init?.headers);
@@ -104,16 +115,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (resp.status === 401 && !path.startsWith('/api/auth/')) {
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   }
-  if (!resp.ok) {
-    let message = `HTTP ${resp.status}`;
-    try {
-      const body = (await resp.json()) as { detail?: unknown };
-      if (typeof body.detail === 'string') message = body.detail;
-    } catch {
-      // brak treści JSON
-    }
-    throw new ApiError(resp.status, message);
-  }
+  if (!resp.ok) throw await apiError(resp);
   if (resp.status === 204) return undefined as T;
   const type = resp.headers.get('content-type') ?? '';
   return (type.includes('json') ? await resp.json() : await resp.text()) as T;
@@ -202,6 +204,8 @@ export interface ExportInfo {
   note_added: boolean;
   note_file: string | null;
   note_values: number;
+  /** Obraz: plik szyfrogramu obszarów do przywrócenia kluczem (Deanonimizacja). */
+  key_file?: string | null;
 }
 
 export interface WorkItemSummary {
@@ -421,10 +425,10 @@ export async function waitForJob(
   }
 }
 
-export function triggerDownload(url: string) {
+export function triggerDownload(url: string, filename = '') {
   const a = document.createElement('a');
   a.href = url;
-  a.download = '';
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -520,10 +524,56 @@ export interface DeanonymizeResult {
   failed: number;
 }
 
+export interface RestoredImage {
+  filename: string;
+  /** Pełna ścieżka zapisu (tryb stanowiskowy) albo null, gdy plik jest do pobrania. */
+  saved_to: string | null;
+  restored: number;
+  /** Adres pliku do pobrania (blob) w przeglądarce. */
+  url: string | null;
+}
+
 export const deanonymizeApi = {
   permissions: () => request<{ permissions: string[] }>('/api/permissions'),
   run: (text: string, key: string) =>
     request<DeanonymizeResult>('/api/deanonymize', json('POST', { text, key })),
+  /** Przywraca na obrazie obszary zaszyfrowane przy eksporcie (obraz + plik szyfrogramu). */
+  restoreImage: async (
+    image: File,
+    data: File,
+    key: string,
+    targetDir?: string,
+  ): Promise<RestoredImage> => {
+    const form = new FormData();
+    form.append('image', image);
+    form.append('data', data);
+    form.append('key', key);
+    if (targetDir) {
+      form.append('target_dir', targetDir);
+      const saved = await request<Omit<RestoredImage, 'url'>>('/api/deanonymize/image', {
+        method: 'POST',
+        body: form,
+      });
+      return { ...saved, url: null };
+    }
+    const headers = new Headers();
+    if (csrfToken) headers.set('X-CSRF-Token', csrfToken);
+    const resp = await fetch('/api/deanonymize/image', {
+      method: 'POST',
+      body: form,
+      headers,
+      credentials: 'same-origin',
+    });
+    if (!resp.ok) throw await apiError(resp);
+    const disposition = resp.headers.get('content-disposition') ?? '';
+    const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? image.name;
+    return {
+      filename,
+      saved_to: null,
+      restored: Number(resp.headers.get('x-restored-areas') ?? 0),
+      url: URL.createObjectURL(await resp.blob()),
+    };
+  },
 };
 
 // --- Logowanie (tryb serwerowy) ------------------------------------------------------
