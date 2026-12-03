@@ -11,12 +11,20 @@ module, za interfejsem DocumentHandler, żeby dało się go wymienić.
   Strona skanu bez redakcji też dostaje warstwę OCR (cały wynik ma być przeszukiwalny).
 - Zawsze: usunięte metadane, XMP, załączniki, adnotacje, formularze, JavaScript, linki;
   zapis bez trybu przyrostowego (bez historii zmian).
+- Operator „Szyfrowanie (odwracalne)”: szyfrogram (44+ znaki) nie mieści się w polu
+  redakcji, więc strony z takimi wykryciami trafiają do pliku `_szyfrogram.json`
+  w wersji zakrytej tylko w miejscach innych operatorów (zaszyfrowane kluczem AES-GCM).
+  Przywrócenie podmienia te strony w eksporcie.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
 import difflib
 import io
+import json
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -25,7 +33,7 @@ import pdfplumber
 import pymupdf
 from PIL import Image, ImageDraw
 
-from app.documents import ocr
+from app.documents import image_reversible, ocr
 from app.documents.base import (
     Box,
     DocumentHandler,
@@ -39,6 +47,7 @@ from app.documents.base import (
 MIN_TEXT_CHARS = 20  # mniej znaków na stronie z obrazem = skan
 FILL = (0, 0, 0)
 NOTE_MARGIN = 50
+SEALED_FORMAT = "anonimizator/pdf-szyfrogram"
 
 
 @dataclass
@@ -355,6 +364,57 @@ class PdfHandler(DocumentHandler):
             doc.save(str(target), garbage=4, deflate=True, clean=True)
         return unredacted
 
+    def seal_reversible(
+        self,
+        source: Path,
+        exported: Path,
+        reversible: dict[str, list[Span]],
+        reversible_regions: dict[int, list[Box]],
+        covered: dict[str, list[Span]],
+        covered_regions: dict[int, list[Box]],
+        key: str,
+    ) -> bytes:
+        """Plik szyfrogramu: strony z obszarami `reversible`, zakryte tylko w miejscach
+        `covered` (te zostają nieodwracalne), zaszyfrowane kluczem.
+
+        Strony są redagowane tak jak eksport (ta sama funkcja), więc po przywróceniu
+        wyglądają jak eksport bez zakrycia zaszyfrowanych wartości. Skany dostają warstwę
+        OCR. Plik jest związany z gotowym eksportem `exported` (po dopisaniu przypisu).
+        """
+        pages = sorted(
+            {int(k[1:]) for k, v in reversible.items() if v}
+            | {n for n, v in reversible_regions.items() if v}
+        )
+        areas = sum(
+            len(reversible.get(f"p{n}", [])) + len(reversible_regions.get(n, [])) for n in pages
+        )
+        tmp = exported.parent
+        sub_src = tmp / f".{uuid.uuid4().hex}.pdf"
+        sub_out = tmp / f".{uuid.uuid4().hex}.pdf"
+        try:
+            with self._open(source) as doc:
+                doc.select(pages)
+                doc.save(str(sub_src))
+            self.write_spans(
+                sub_src,
+                sub_out,
+                {},
+                {f"p{i}": covered.get(f"p{n}", []) for i, n in enumerate(pages)},
+                {i: covered_regions.get(n, []) for i, n in enumerate(pages)},
+            )
+            pdf = sub_out.read_bytes()
+        finally:
+            sub_src.unlink(missing_ok=True)
+            sub_out.unlink(missing_ok=True)
+        payload = {"pages": pages, "areas": areas, "pdf": base64.b64encode(pdf).decode("ascii")}
+        return image_reversible.seal_payload(
+            json.dumps(payload).encode("utf-8"),
+            key,
+            exported.read_bytes(),
+            SEALED_FORMAT,
+            "file_sha256",
+        )
+
     def append_note(self, path: Path, lines: list[str]) -> bool:
         html = "".join(
             f'<p style="font-family: sans-serif; font-size: 8pt; font-style: italic; '
@@ -386,6 +446,35 @@ class PdfHandler(DocumentHandler):
             texts += [str(v) for v in (pdf.metadata or {}).values()]
             texts += [page.extract_text() or "" for page in pdf.pages]
         return "\n".join(texts)
+
+
+def restore_pdf(data: bytes, sidecar: bytes, key: str) -> tuple[bytes, int]:
+    """PDF eksportu z przywróconymi stronami z pliku szyfrogramu.
+
+    Zwraca zawartość pliku i liczbę przywróconych obszarów. Nic nie zapisuje na dysku.
+    Przypis dopisany do ostatniej strony znika, jeśli ta strona jest przywracana.
+    """
+    payload = image_reversible.open_payload(sidecar, key, data, SEALED_FORMAT, "file_sha256", "PDF")
+    try:
+        content = json.loads(payload.decode("utf-8"))
+        pages = [int(n) for n in content["pages"]]
+        areas = int(content["areas"])
+        pdf = base64.b64decode(content["pdf"])
+    except (ValueError, KeyError, TypeError, binascii.Error) as exc:
+        raise image_reversible.ReversibleError("Plik szyfrogramu jest uszkodzony.") from exc
+    with (
+        pymupdf.open(stream=data, filetype="pdf") as doc,
+        pymupdf.open(stream=pdf, filetype="pdf") as sealed,
+    ):
+        if sealed.page_count != len(pages) or any(not 0 <= n < doc.page_count for n in pages):
+            raise image_reversible.ReversibleError("Plik szyfrogramu nie pasuje do tego PDF.")
+        for i, n in enumerate(pages):
+            doc.insert_pdf(sealed, from_page=i, to_page=i, start_at=n)
+            doc.delete_page(n + 1)
+        doc.set_metadata({})
+        buf = io.BytesIO()
+        doc.save(buf, garbage=4, deflate=True, clean=True)
+    return buf.getvalue(), areas
 
 
 def _draw_boxes(draw: ImageDraw.ImageDraw, boxes: list[Box], size: tuple[int, int]) -> None:

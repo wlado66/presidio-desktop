@@ -288,7 +288,7 @@
     "result_alt": "Result preview, page {{n}}",
     "row_hint": "Click a row to highlight the detection on the original; click again to turn the highlight off.",
     "reversible_info": "The profile uses the “Encrypt (reversible)” operator. In the image this data is painted over too, but its original appearance is encrypted with the key and saved next to the export in a “…_szyfrogram.json” file. Restore the image on the Deanonymization screen (you need the image, this file and the key). Data with other operators is covered irreversibly.",
-    "key_file_note": "File for restoring encrypted areas: {{name}}. Keep it with the image; without the key it is useless."
+    "key_file_note": "File for restoring encrypted data: {{name}}. Keep it with the export; without the key it is useless."
   },
   "batch": {
     "source": "Source files",
@@ -383,16 +383,18 @@
     "failed": "The remaining values were encrypted with another key or are damaged.",
     "none_found": "No values encrypted by the app were found in the text.",
     "no_store": "The text and key are not stored anywhere.",
-    "image_title": "Image",
-    "image_intro": "Image areas covered with the “Encrypt (reversible)” operator can be restored. Choose an image exported from the Images screen, the “…_szyfrogram.json” file saved next to it, and enter the key used for the export. Areas covered in other ways stay painted over.",
-    "image_file": "Anonymized image",
-    "image_data": "Ciphertext file (…_szyfrogram.json)",
-    "image_choose": "Choose file",
-    "image_none": "none selected",
-    "image_key": "Key used for the image export",
-    "image_run": "Restore image",
-    "image_done": "Encrypted areas restored: {{count}}.",
-    "image_no_store": "The restored image contains personal data. The application does not keep it: it is saved as a new file in the chosen folder or offered for download."
+    "file_title": "File",
+    "file_intro": "Decrypt a file exported with the “Encrypt (reversible)” operator. DOCX, XLSX, TXT and CSV: the file and the key are enough. PDF and images: also choose the “…_szyfrogram.json” file saved next to the export. Data covered with other operators stays covered.",
+    "file_file": "Anonymized file",
+    "file_data": "Ciphertext file (…_szyfrogram.json)",
+    "file_data_hint": "Required for PDF and images",
+    "file_choose": "Choose file",
+    "file_none": "none selected",
+    "file_key": "Key used for the export",
+    "file_run": "Decrypt file",
+    "file_done_values": "Values decrypted: {{count}}.",
+    "file_done_areas": "Encrypted areas restored: {{count}}.",
+    "file_no_store": "The decrypted file contains personal data. The application does not keep it: it is saved as a new file in the chosen folder or offered for download."
   },
   "login": {
     "intro": "Sign in with your domain account (Active Directory).",

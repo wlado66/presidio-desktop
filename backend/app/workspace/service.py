@@ -27,6 +27,7 @@ from app.documents.base import Box, PageView, Span
 from app.documents.footnote import note_file_name
 from app.documents.image_files import ImageHandler
 from app.documents.image_reversible import sidecar_name
+from app.documents.pdf_redact import PdfHandler
 from app.documents.registry import handler_for
 from app.profiles.schemas import ProfileData
 from app.text import service as text_service
@@ -471,9 +472,9 @@ class Workspace:
             op = profile.operators.get(entity, profile.default_operator)
             return op.type == "encrypt"
 
-        # Obrazy: obszary typów z operatorem „encrypt” da się przywrócić kluczem (plik
-        # szyfrogramu obok eksportu); pozostałe są zakryte nieodwracalnie.
-        reversible_image = isinstance(handler, ImageHandler) and bool(encryption_key)
+        # Obrazy i PDF: obszary typów z operatorem „encrypt” da się przywrócić kluczem
+        # (plik szyfrogramu obok eksportu); pozostałe są zakryte nieodwracalnie.
+        reversible = isinstance(handler, (ImageHandler, PdfHandler)) and bool(encryption_key)
         rev_spans: dict[str, list[Span]] = {}
         cov_spans: dict[str, list[Span]] = {}
         for segment in item.segments:
@@ -489,10 +490,14 @@ class Workspace:
                 raise WorkspaceError(str(exc), 422) from exc
             replacements[segment.id] = result.text
             spans[segment.id] = _spans(selected, result.items)
-            if reversible_image:
-                rev = [d for d in selected if encrypted(d.entity_type)]
-                rev_spans[segment.id] = _spans(rev, [])
-                cov_spans[segment.id] = _spans([d for d in selected if d not in rev], [])
+            if reversible:
+                # Zakres złożony z kilku wykryć jest odwracalny tylko, gdy wszystkie są
+                # zaszyfrowane; inaczej zostaje zakryty (z tym samym tekstem co w eksporcie).
+                for a, b, label in spans[segment.id]:
+                    inside = [d for d in selected if a <= d.start and d.end <= b]
+                    rev = all(encrypted(d.entity_type) for d in inside)
+                    side = rev_spans if rev else cov_spans
+                    side.setdefault(segment.id, []).append((a, b, label))
             for d in selected:
                 kept = d.entity_type in keep_types or (
                     default_keep and d.entity_type not in profile.operators
@@ -513,8 +518,7 @@ class Workspace:
             regions.setdefault(r.page, []).append(box)
             target = rev_regions if encrypted(r.entity_type) else cov_regions
             target.setdefault(r.page, []).append(box)
-        sealed = reversible_image and (any(rev_spans.values()) or any(rev_regions.values()))
-        extras: list[Path] = []
+        sealed = reversible and (any(rev_spans.values()) or any(rev_regions.values()))
 
         def write(local: Path) -> set[str]:
             layers = handler.write_spans(copy, local, replacements, spans, regions)
@@ -522,17 +526,21 @@ class Workspace:
             if found:
                 local.unlink(missing_ok=True)  # nie wydajemy eksportu z nieprzejrzanym tekstem
                 raise UnreviewedDetectionsError(found)
-            if sealed and isinstance(handler, ImageHandler) and encryption_key:
-                data = handler.seal_reversible(
-                    copy, local, rev_spans, rev_regions, cov_spans, cov_regions, encryption_key
-                )
-                sidecar = files.unique_path(local.parent, sidecar_name(local.name))
-                with sidecar.open("xb") as f:
-                    f.write(data)
-                extras.append(sidecar)
             return protected
 
-        return self._export_with(item, name, write, target_dir, note, extras)
+        def seal(local: Path) -> list[Path]:
+            """Plik szyfrogramu dla gotowego eksportu (już z przypisem)."""
+            if not (sealed and encryption_key and isinstance(handler, (ImageHandler, PdfHandler))):
+                return []
+            data = handler.seal_reversible(
+                copy, local, rev_spans, rev_regions, cov_spans, cov_regions, encryption_key
+            )
+            sidecar = files.unique_path(local.parent, sidecar_name(local.name))
+            with sidecar.open("xb") as f:
+                f.write(data)
+            return [sidecar]
+
+        return self._export_with(item, name, write, target_dir, note, seal)
 
     def _review_ocr_layers(
         self,
@@ -588,9 +596,9 @@ class Workspace:
         write: Callable[[Path], set[str]],
         target_dir: Path | None,
         note: list[str] | None,
-        extras: list[Path] | None = None,
+        seal: Callable[[Path], list[Path]] | None = None,
     ) -> tuple[WorkItem, ExportInfo, Path]:
-        """extras: pliki dopisane przez write() obok eksportu (np. szyfrogram obrazu)."""
+        """seal(eksport): pliki dopisywane obok gotowego eksportu (szyfrogram obrazu, PDF)."""
         copy = self.copy_path(item)
         handler = handler_for(copy)
         out_dir = self.export_dir(item)
@@ -604,12 +612,14 @@ class Workspace:
             with note_path.open("x", encoding="utf-8-sig", newline="") as f:
                 f.write("\r\n".join(note) + "\r\n")
 
+        extras = seal(local) if seal else []
+
         saved_to: Path | None = None
         if target_dir is not None:
             saved_to = self._copy_to_user_folder(item, local, target_dir, name)
             if note_path is not None:
                 self._copy_to_user_folder(item, note_path, target_dir, note_path.name)
-            for extra in extras or []:  # nazwa wg zapisanego eksportu, np. „… (2)_szyfrogram”
+            for extra in extras:  # nazwa wg zapisanego eksportu, np. „… (2)_szyfrogram”
                 self._copy_to_user_folder(item, extra, target_dir, sidecar_name(saved_to.name))
 
         # Weryfikacja: oryginał nietknięty, w eksporcie nie zostały wykryte wartości.

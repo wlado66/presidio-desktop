@@ -8,18 +8,22 @@ import {
   MessageBarBody,
   makeStyles,
 } from '@fluentui/react-components';
-import {
-  ArrowDownloadRegular,
-  DocumentRegular,
-  ImageRegular,
-  LockOpenRegular,
-} from '@fluentui/react-icons';
+import { ArrowDownloadRegular, DocumentRegular, LockOpenRegular } from '@fluentui/react-icons';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { deanonymizeApi, triggerDownload, type RestoredImage } from '../api/client';
+import { deanonymizeApi, triggerDownload, type RestoredFile } from '../api/client';
 import { pickFolder, useDesktop } from '../desktop';
 
-const IMAGE_ACCEPT = '.jpg,.jpeg,.png,.tif,.tiff,.bmp';
+/** Formaty, w których szyfrogram jest w tekście pliku (odszyfrowanie na miejscu). */
+const TEXT_FORMATS = ['.docx', '.xlsx', '.txt', '.csv'];
+/** PDF i obrazy: zaszyfrowane obszary są w osobnym pliku `_szyfrogram.json`. */
+const SEALED_FORMATS = ['.pdf', '.jpg', '.jpeg', '.png', '.tif', '.tiff', '.bmp'];
+const ACCEPT = [...TEXT_FORMATS, ...SEALED_FORMATS].join(',');
+
+export function needsCipherFile(name: string): boolean {
+  const dot = name.lastIndexOf('.');
+  return dot >= 0 && SEALED_FORMATS.includes(name.slice(dot).toLowerCase());
+}
 
 const useStyles = makeStyles({
   wrap: { display: 'grid', gap: '12px' },
@@ -28,6 +32,7 @@ const useStyles = makeStyles({
 
 function FilePick({
   label,
+  hint,
   accept,
   icon,
   file,
@@ -35,6 +40,7 @@ function FilePick({
   disabled,
 }: {
   label: string;
+  hint?: string;
   accept: string;
   icon: JSX.Element;
   file: File | null;
@@ -44,12 +50,12 @@ function FilePick({
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
   return (
-    <Field label={label}>
+    <Field label={label} hint={hint}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <Button icon={icon} disabled={disabled} onClick={() => input.current?.click()}>
-          {t('deanonymize.image_choose')}
+          {t('deanonymize.file_choose')}
         </Button>
-        <Caption1>{file?.name ?? t('deanonymize.image_none')}</Caption1>
+        <Caption1>{file?.name ?? t('deanonymize.file_none')}</Caption1>
         <input
           ref={input}
           type="file"
@@ -67,20 +73,21 @@ function FilePick({
 }
 
 /**
- * Przywrócenie obszarów obrazu zaszyfrowanych przy eksporcie (operator „Szyfrowanie
- * (odwracalne)”): obraz + plik `_szyfrogram.json` + klucz. Wynik zawiera dane osobowe,
- * więc aplikacja go nie przechowuje: zapis w wybranym folderze albo pobranie.
+ * Deanonimizacja pliku wyeksportowanego z operatorem „Szyfrowanie (odwracalne)”:
+ * DOCX/XLSX/TXT/CSV + klucz (odszyfrowanie na miejscu), PDF i obrazy + plik
+ * `_szyfrogram.json` + klucz. Wynik zawiera dane osobowe, więc aplikacja go nie
+ * przechowuje: zapis w wybranym folderze albo pobranie.
  */
-export function ImageRestore({ allowed }: { allowed: boolean }) {
+export function FileRestore({ allowed }: { allowed: boolean }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const desktop = useDesktop();
-  const [image, setImage] = useState<File | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const [data, setData] = useState<File | null>(null);
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<RestoredImage | null>(null);
+  const [result, setResult] = useState<RestoredFile | null>(null);
 
   useEffect(
     () => () => {
@@ -89,8 +96,11 @@ export function ImageRestore({ allowed }: { allowed: boolean }) {
     [result],
   );
 
+  const sealed = !!file && needsCipherFile(file.name);
+  const ready = !!file && (!sealed || !!data) && !!key;
+
   const run = async () => {
-    if (!image || !data) return;
+    if (!file || (sealed && !data)) return;
     setError(null);
     setResult(null);
     let targetDir: string | undefined;
@@ -101,7 +111,7 @@ export function ImageRestore({ allowed }: { allowed: boolean }) {
     }
     setBusy(true);
     try {
-      const restored = await deanonymizeApi.restoreImage(image, data, key, targetDir);
+      const restored = await deanonymizeApi.restoreFile(file, sealed ? data : null, key, targetDir);
       setResult(restored);
       if (restored.url) triggerDownload(restored.url, restored.filename);
     } catch (e) {
@@ -113,28 +123,32 @@ export function ImageRestore({ allowed }: { allowed: boolean }) {
 
   return (
     <div className={styles.wrap}>
-      <Body1Strong>{t('deanonymize.image_title')}</Body1Strong>
-      <Caption1>{t('deanonymize.image_intro')}</Caption1>
+      <Body1Strong>{t('deanonymize.file_title')}</Body1Strong>
+      <Caption1>{t('deanonymize.file_intro')}</Caption1>
       <div className={styles.row}>
         <FilePick
-          label={t('deanonymize.image_file')}
-          accept={IMAGE_ACCEPT}
-          icon={<ImageRegular />}
-          file={image}
-          onChange={setImage}
+          label={t('deanonymize.file_file')}
+          accept={ACCEPT}
+          icon={<DocumentRegular />}
+          file={file}
+          onChange={(f) => {
+            setFile(f);
+            setResult(null);
+          }}
           disabled={!allowed}
         />
         <FilePick
-          label={t('deanonymize.image_data')}
+          label={t('deanonymize.file_data')}
+          hint={t('deanonymize.file_data_hint')}
           accept=".json"
           icon={<DocumentRegular />}
           file={data}
           onChange={setData}
-          disabled={!allowed}
+          disabled={!allowed || (!!file && !sealed)}
         />
       </div>
       <div className={styles.row}>
-        <Field label={t('deanonymize.image_key')} hint={t('deanonymize.key_hint')}>
+        <Field label={t('deanonymize.file_key')} hint={t('deanonymize.key_hint')}>
           <Input
             type="password"
             value={key}
@@ -146,10 +160,10 @@ export function ImageRestore({ allowed }: { allowed: boolean }) {
         <Button
           appearance="primary"
           icon={<LockOpenRegular />}
-          disabled={!allowed || busy || !image || !data || !key}
+          disabled={!allowed || busy || !ready}
           onClick={() => void run()}
         >
-          {t('deanonymize.image_run')}
+          {t('deanonymize.file_run')}
         </Button>
       </div>
       {error && (
@@ -160,7 +174,9 @@ export function ImageRestore({ allowed }: { allowed: boolean }) {
       {result && (
         <MessageBar intent="success" layout="multiline">
           <MessageBarBody>
-            {t('deanonymize.image_done', { count: result.restored })}{' '}
+            {t(sealed ? 'deanonymize.file_done_areas' : 'deanonymize.file_done_values', {
+              count: result.restored,
+            })}{' '}
             {result.saved_to && t('documents.export_saved', { path: result.saved_to })}
           </MessageBarBody>
         </MessageBar>
@@ -176,7 +192,7 @@ export function ImageRestore({ allowed }: { allowed: boolean }) {
           </Button>
         </div>
       )}
-      <Caption1>{t('deanonymize.image_no_store')}</Caption1>
+      <Caption1>{t('deanonymize.file_no_store')}</Caption1>
     </div>
   );
 }

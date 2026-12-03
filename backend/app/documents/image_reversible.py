@@ -79,7 +79,7 @@ def seal(
 
     originals: klatki oryginału (przed zamalowaniem), w kolejności klatek eksportu.
     """
-    aes = AESGCM(_key(key))
+    _key(key)
     frames = []
     for index, frame in enumerate(originals):
         a = areas.get(index)
@@ -94,17 +94,52 @@ def seal(
         if patches:
             frames.append({"index": index, "patches": patches, "covered": covered})
     payload = json.dumps({"frames": frames}).encode("utf-8")
-    digest = hashlib.sha256(image_bytes).hexdigest()
+    return seal_payload(payload, key, image_bytes, FORMAT, "image_sha256")
+
+
+def seal_payload(payload: bytes, key: str, file_bytes: bytes, fmt: str, hash_field: str) -> bytes:
+    """Plik szyfrogramu: `payload` zaszyfrowany kluczem (AES-GCM), związany z plikiem
+    eksportu `file_bytes` (jego SHA-256 jest danymi uwierzytelnionymi)."""
+    aes = AESGCM(_key(key))
+    digest = hashlib.sha256(file_bytes).hexdigest()
     nonce = os.urandom(12)
     data = aes.encrypt(nonce, payload, digest.encode("ascii"))
     doc = {
-        "format": FORMAT,
+        "format": fmt,
         "version": VERSION,
-        "image_sha256": digest,
+        hash_field: digest,
         "nonce": base64.b64encode(nonce).decode("ascii"),
         "data": base64.b64encode(data).decode("ascii"),
     }
     return json.dumps(doc, indent=1).encode("utf-8")
+
+
+def open_payload(
+    sidecar: bytes, key: str, file_bytes: bytes, fmt: str, hash_field: str, what: str
+) -> bytes:
+    """Odszyfrowana zawartość pliku szyfrogramu. `what`: „obrazu”, „PDF” (do komunikatów)."""
+    try:
+        doc = json.loads(sidecar.decode("utf-8"))
+        if doc.get("format") != fmt:
+            raise ValueError
+        if int(doc.get("version", 0)) > VERSION:
+            raise ReversibleError("Plik szyfrogramu pochodzi z nowszej wersji aplikacji.")
+        digest = str(doc[hash_field])
+        nonce = base64.b64decode(doc["nonce"])
+        data = base64.b64decode(doc["data"])
+    except ReversibleError:
+        raise
+    except (ValueError, KeyError, TypeError, binascii.Error, UnicodeDecodeError) as exc:
+        raise ReversibleError(f"To nie jest plik szyfrogramu {what} z Anonimizatora.") from exc
+    if hashlib.sha256(file_bytes).hexdigest() != digest:
+        raise ReversibleError(
+            f"Plik szyfrogramu nie pasuje do tego pliku. Wybierz plik {what} wyeksportowany "
+            "razem z tym szyfrogramem (bez późniejszych zmian)."
+        )
+    try:
+        return AESGCM(_key(key)).decrypt(nonce, data, digest.encode("ascii"))
+    except InvalidTag as exc:
+        raise ReversibleError("Nieprawidłowy klucz: nie udało się odszyfrować danych.") from exc
 
 
 def restore(frames: list[Image.Image], sidecar: bytes, key: str, image_bytes: bytes) -> int:
@@ -112,28 +147,7 @@ def restore(frames: list[Image.Image], sidecar: bytes, key: str, image_bytes: by
 
     Zwraca liczbę przywróconych obszarów. Błąd: inny obraz, zły klucz, uszkodzony plik.
     """
-    try:
-        doc = json.loads(sidecar.decode("utf-8"))
-        if doc.get("format") != FORMAT:
-            raise ValueError
-        if int(doc.get("version", 0)) > VERSION:
-            raise ReversibleError("Plik szyfrogramu pochodzi z nowszej wersji aplikacji.")
-        digest = str(doc["image_sha256"])
-        nonce = base64.b64decode(doc["nonce"])
-        data = base64.b64decode(doc["data"])
-    except ReversibleError:
-        raise
-    except (ValueError, KeyError, TypeError, binascii.Error, UnicodeDecodeError) as exc:
-        raise ReversibleError("To nie jest plik szyfrogramu obrazu z Anonimizatora.") from exc
-    if hashlib.sha256(image_bytes).hexdigest() != digest:
-        raise ReversibleError(
-            "Plik szyfrogramu nie pasuje do tego obrazu. Wybierz obraz wyeksportowany razem "
-            "z tym plikiem (bez późniejszych zmian)."
-        )
-    try:
-        payload = AESGCM(_key(key)).decrypt(nonce, data, digest.encode("ascii"))
-    except InvalidTag as exc:
-        raise ReversibleError("Nieprawidłowy klucz: nie udało się odszyfrować obszarów.") from exc
+    payload = open_payload(sidecar, key, image_bytes, FORMAT, "image_sha256", "obrazu")
     restored = 0
     for entry in json.loads(payload.decode("utf-8"))["frames"]:
         index = int(entry["index"])

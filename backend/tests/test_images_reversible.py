@@ -52,9 +52,9 @@ def _restore(
     if target_dir is not None:
         data["target_dir"] = str(target_dir)
     return client.post(
-        "/api/deanonymize/image",
+        "/api/deanonymize/file",
         files={
-            "image": (name, image, "image/png"),
+            "file": (name, image, "image/png"),
             "data": ("szyfrogram.json", sidecar, "application/json"),
         },
         data=data,
@@ -119,7 +119,7 @@ def test_encrypted_area_is_restored_with_key(
 
     ok = _restore(ready_client, exported.name, image, data, KEY)
     assert ok.status_code == 200, ok.text
-    assert ok.headers["x-restored-areas"] == "1"
+    assert ok.headers["x-restored-count"] == "1"
     assert 'filename="zdjecie_odszyfrowany.png"' in ok.headers["content-disposition"]
     with Image.open(io.BytesIO(ok.content)) as img:
         rgb = img.convert("RGB")
@@ -137,7 +137,7 @@ def test_encrypted_area_is_restored_with_key(
         assert saved.json()["filename"] == expected and saved.json()["restored"] == 1
 
     entries = ready_client.get("/api/audit").json()["entries"]
-    restores = [e for e in entries if e["operation"] == "deanonymize_image"]
+    restores = [e for e in entries if e["operation"] == "deanonymize_file"]
     assert restores and any(e["counts"] == {"ENCRYPTED_AREA": 1} for e in restores)
 
 
@@ -156,7 +156,7 @@ def test_without_encrypt_operator_no_key_file(
 
 
 def test_restore_rejects_non_image_and_bad_sidecar(ready_client: TestClient) -> None:
-    assert _restore(ready_client, "umowa.docx", b"x", b"{}", KEY).status_code == 415
+    assert _restore(ready_client, "umowa.odt", b"x", b"{}", KEY).status_code == 415
     png = io.BytesIO()
     Image.new("RGB", (10, 10)).save(png, format="PNG")
     resp = _restore(ready_client, "a.png", png.getvalue(), b"{}", KEY)
