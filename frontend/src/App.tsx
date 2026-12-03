@@ -30,6 +30,7 @@ import { HelpPage } from './pages/HelpPage';
 import { ImagesPage } from './pages/ImagesPage';
 import { Placeholder } from './pages/Placeholder';
 import { ProfilesPage } from './pages/ProfilesPage';
+import { RecognizersPage } from './pages/RecognizersPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TablesPage } from './pages/TablesPage';
 import { TextPage } from './pages/TextPage';
@@ -46,6 +47,7 @@ const IMPLEMENTED = new Set([
   '/wsadowo',
   '/tabele',
   '/deanonimizacja',
+  '/rozpoznawacze',
   '/audyt',
   '/ustawienia',
 ]);
@@ -164,6 +166,7 @@ function Shell() {
             <Route path="/wsadowo" element={<BatchPage />} />
             <Route path="/tabele" element={<TablesPage />} />
             <Route path="/deanonimizacja" element={<DeanonymizePage />} />
+            <Route path="/rozpoznawacze" element={<RecognizersPage />} />
             <Route path="/pomoc" element={<HelpPage />} />
             <Route path="/ustawienia" element={<SettingsPage />} />
             {can('admin') && <Route path="/audyt" element={<AuditPage />} />}

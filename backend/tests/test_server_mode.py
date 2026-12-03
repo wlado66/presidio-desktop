@@ -300,3 +300,22 @@ def test_hash_cli_and_config_file(tmp_path: Path, monkeypatch) -> None:  # type:
     assert config.config_files()[0] == cfg
     s = Settings(_env_file=config.config_files())  # type: ignore[call-arg]
     assert s.mode == Mode.SERVER and s.port == 8443
+
+
+def test_recognizers_admin_only(server) -> None:  # type: ignore[no-untyped-def]
+    """Ustawienia rozpoznawaczy dotyczą wszystkich: zmienia je tylko administrator."""
+    jan = _login(server, "jan.kowalski", "Haslo1!")
+    admin = _login(server, "admin.it", "Haslo3!")
+    body = {
+        "name": "Sygnatura",
+        "entity_type": "NR_SPRAWY",
+        "patterns": [{"name": "znak", "regex": r"\bSO\.\d{4}\b", "score": 0.5}],
+    }
+    assert jan.get("/api/recognizers").status_code == 200
+    test = jan.post("/api/recognizers/test", json={"recognizer": body, "text": "SO.1234"})
+    assert test.status_code == 200 and len(test.json()["detections"]) == 1
+    assert jan.post("/api/recognizers/custom", json=body).status_code == 403
+    off = {"enabled": False}
+    assert jan.put("/api/recognizers/builtin/PlPeselRecognizer", json=off).status_code == 403
+    assert admin.post("/api/recognizers/custom", json=body).status_code == 201
+    assert admin.put("/api/recognizers/builtin/PlPeselRecognizer", json=off).status_code == 200

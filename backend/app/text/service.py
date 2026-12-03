@@ -11,6 +11,7 @@ from presidio_anonymizer.entities import OperatorConfig as PresidioOperator
 from pydantic import BaseModel, Field
 
 from app.profiles.schemas import OperatorConfig, ProfileData
+from app.recognizers import custom as recognizer_settings
 from app.recognizers.pl.special import SPECIAL_CATEGORY_ENTITIES
 
 DENY_LIST_ENTITY = "DENY_LIST"
@@ -71,8 +72,23 @@ def profile_entities(analyzer: AnalyzerEngine, profile: ProfileData) -> list[str
 
 
 def analyze(analyzer: AnalyzerEngine, text: str, profile: ProfileData) -> list[Detection]:
+    """Analiza wg profilu i ustawień ekranu Rozpoznawacze (wyłączone wbudowane, własne)."""
+    config = recognizer_settings.current()
     ad_hoc: list[EntityRecognizer] = []
     entities = profile_entities(analyzer, profile)
+    custom = config.active_custom(profile.language)
+    builtin_types = (
+        set(analyzer.get_supported_entities(language=profile.language)) if custom else set()
+    )
+    for data, recognizer in custom:
+        # Nowy typ danych działa w każdym profilu; typ wbudowany (np. dodatkowy wzorzec
+        # PESEL) tylko tam, gdzie profil ten typ wykrywa.
+        if entities is not None and data.entity_type in builtin_types:
+            if data.entity_type not in entities:
+                continue
+        elif entities is not None and data.entity_type not in entities:
+            entities.append(data.entity_type)
+        ad_hoc.append(recognizer)
     if profile.deny_list:
         ad_hoc.append(
             PatternRecognizer(
@@ -96,9 +112,17 @@ def analyze(analyzer: AnalyzerEngine, text: str, profile: ProfileData) -> list[D
         allow_list=profile.allow_list or None,
         allow_list_match=profile.allow_list_match,
     )
+    if config.disabled:
+        results = [r for r in results if recognizer_name(r) not in config.disabled]
     results = _drop_abbreviations(_drop_contained(results), text)
     results = sorted(results, key=lambda r: (r.start, -r.end))
     return [_to_detection(r, text) for r in results]
+
+
+def recognizer_name(result: RecognizerResult) -> str | None:
+    meta = result.recognition_metadata or {}
+    name = meta.get(RecognizerResult.RECOGNIZER_NAME_KEY)
+    return str(name) if name is not None else None
 
 
 # Typy „miękkie” (model NER, daty, telefony): fragment wewnątrz dłuższego wykrycia innego

@@ -45,6 +45,16 @@ def block_network(monkeypatch):  # type: ignore[no-untyped-def]
     monkeypatch.setattr(socket, "getaddrinfo", guarded_getaddrinfo)
 
 
+@pytest.fixture(autouse=True)
+def reset_recognizer_settings():  # type: ignore[no-untyped-def]
+    """Ustawienia ekranu Rozpoznawacze są globalne w procesie: każdy test zaczyna od zera."""
+    from app.recognizers import custom
+
+    custom.set_current(custom.RecognizerConfig())
+    yield
+    custom.set_current(custom.RecognizerConfig())
+
+
 @Language.component("test_lower_lemma")
 def _lower_lemma(doc: Doc) -> Doc:
     for token in doc:

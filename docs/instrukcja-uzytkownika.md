@@ -68,6 +68,35 @@ osobisty, paszport, karta płatnicza) jest zgłaszany z niższą pewnością i o
 kontrolna”, gdy obok jest słowo podpowiadające (np. „PESEL:”). Taki numer to często literówka
 w piśmie, więc warto go zanonimizować.
 
+## 3a. Rozpoznawacze
+
+Rozpoznawacze to reguły, które wykrywają dane osobowe (np. PESEL, NIP, adres e-mail, a osoby, miejsca
+i organizacje wykrywa model językowy). Ustawienia na ekranie **Rozpoznawacze** dotyczą całej aplikacji
+i wszystkich profili. W trybie serwerowym zmienia je tylko administrator; pozostali mogą je przeglądać
+i testować.
+
+- **Rozpoznawacze wbudowane** – lista z typami danych, językiem i rodzajem (wzorzec albo model
+  językowy). Przełącznik „Włączony” wyłącza rozpoznawacz w każdym profilu, np. gdy w Twoich
+  dokumentach daje dużo fałszywych trafień. Wyłączenie modelu językowego (SpacyRecognizer) wyłącza
+  wykrywanie osób, miejsc i organizacji, więc rób to tylko świadomie. Żeby pominąć typ danych tylko
+  w jednym profilu, odznacz go w profilu (rozdział 3).
+- **Własne rozpoznawacze** – „Nowy rozpoznawacz” otwiera kreator:
+  - **Typ danych**: nowy, np. `NR_SPRAWY`, albo istniejący, np. `PL_PESEL` (dodatkowy wzorzec).
+    Nowy typ jest wykrywany w każdym profilu i pojawia się w profilach na liście typów (operator
+    anonimizacji ustawisz jak dla innych typów). Rozpoznawacz dla typu istniejącego działa tylko
+    w profilach, które ten typ wykrywają.
+  - **Wzorce** – wyrażenia regularne z pewnością od 0,01 do 1, np. `\bSO\.\d{4}\.\d+\.\d{4}\b`
+    dla znaku sprawy. Niepewnym wzorcom daj niski wynik (np. 0,4): **słowa kontekstowe** (np. „sprawa”,
+    „znak”) w pobliżu podnoszą pewność.
+  - **Słowa zawsze wykrywane** – lista wyrażeń (jedno w wierszu) wykrywanych z pewnością 100%.
+  - **Rozróżniaj wielkie i małe litery** – domyślnie wielkość liter nie ma znaczenia.
+  - **Test na żywo** – wpisz przykładowy tekst; wynik (podświetlenie, pewność, wzorzec, słowo
+    kontekstowe) odświeża się przy każdej zmianie. Testowy tekst nie jest nigdzie zapisywany.
+
+Zbyt ogólny wzorzec (np. `\d+`) zgłosi wiele fałszywych trafień, a bardzo złożony może spowolnić
+analizę dużych dokumentów; zawsze sprawdź go w teście na żywo. Zmiany rozpoznawaczy są zapisywane
+w dzienniku (bez treści wzorców).
+
 ## 4. Tekst
 
 1. Wklej tekst na ekranie **Tekst** i wybierz profil.

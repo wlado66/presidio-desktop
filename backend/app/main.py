@@ -17,6 +17,7 @@ from app.api import (
     documents,
     notes,
     profiles,
+    recognizers,
     system,
     tables,
     text,
@@ -31,6 +32,7 @@ from app.documents import ocr
 from app.engines.presidio_engine import PresidioEngines
 from app.jobs.queue import JobQueue
 from app.profiles.service import seed_builtin
+from app.recognizers import custom as recognizer_settings
 from app.updates.service import Updater
 from app.workspace.service import Workspace
 
@@ -58,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         run_migrations(app.state.db.engine)
         with app.state.db.sessionmaker() as session:
             seed_builtin(session)
+            recognizer_settings.reload(session)
             purge_sessions(session, settings)
         app.state.workspace.cleanup_expired()
         if settings.preload_engine:
@@ -102,6 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notes.router)
     app.include_router(tables.router)
     app.include_router(deanonymize.router)
+    app.include_router(recognizers.router)
     app.include_router(updates.router)
 
     if settings.frontend_dist.is_dir():

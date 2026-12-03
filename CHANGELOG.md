@@ -5,6 +5,13 @@ w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
 
 ## [Niewydane]
 
+- Nowy ekran **Rozpoznawacze** (wcześniej zaślepka „Ta funkcja pojawi się w kolejnym etapie”):
+  włączanie i wyłączanie rozpoznawaczy wbudowanych oraz kreator własnych (wzorce z pewnością, słowa
+  zawsze wykrywane, słowa kontekstowe, rozróżnianie wielkości liter) z testem na żywo. Ustawienia
+  dotyczą całej aplikacji; w trybie serwerowym zmienia je administrator. Własne typy danych pojawiają
+  się w profilach. API: `/api/recognizers` (lista, `builtin/{nazwa}`, `custom`, `test`), tabele
+  `custom_recognizers` i `disabled_recognizers` (migracja 0005).
+- Błędy walidacji z serwera (422) są pokazywane czytelnym komunikatem zamiast „HTTP 422”.
 - Nowy ekran **Obrazy** (JPG, PNG, TIFF, BMP): otwieranie i przeciąganie plików, wybór profilu,
   oryginał obok podglądu wyniku z zakrytymi danymi, lista wykryć z typem i pewnością (odznaczanie,
   kliknięcie podświetla miejsce na obrazie), ręczne prostokąty do zakrycia, eksport do nowego pliku.

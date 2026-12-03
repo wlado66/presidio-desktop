@@ -12,6 +12,7 @@ from app.api.deps import get_engines, get_owner, get_session
 from app.audit import service as audit
 from app.profiles import service as profiles
 from app.profiles.schemas import ProfileData
+from app.recognizers import custom as recognizer_settings
 from app.text import service
 from app.text.service import AnonymizeResult, Detection
 from app.workspace.models import ManualAction
@@ -62,8 +63,11 @@ class AnonymizeRequest(_ProfileRef):
 def supported_entities(
     engines: EnginesDep, language: Annotated[str, Query(pattern="^(pl|en)$")] = "pl"
 ) -> list[str]:
+    """Typy danych silnika i włączonych rozpoznawaczy własnych (ekran Rozpoznawacze)."""
     analyzer, _ = engines
-    return sorted(analyzer.get_supported_entities(language=language))
+    types = set(analyzer.get_supported_entities(language=language))
+    types.update(recognizer_settings.current().custom_entities(language))
+    return sorted(types)
 
 
 @router.post("/text/analyze", response_model=AnalyzeResponse)
