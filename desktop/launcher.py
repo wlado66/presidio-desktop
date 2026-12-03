@@ -15,6 +15,7 @@ from pathlib import Path
 
 import uvicorn
 
+from app.auth.station import StationGuard
 from app.core.config import Mode, get_settings
 from app.main import create_app
 from app.updates.service import Updater
@@ -161,7 +162,8 @@ def main() -> None:
     log_path = setup_logging(settings.data_dir / "logi")
     logger.info("Start aplikacji (tryb stanowiskowy), dziennik: %s", log_path)
     port = find_free_port()
-    app = create_app(settings)
+    guard = StationGuard(port=port)  # tokeny tylko w pamięci tego procesu
+    app = create_app(settings, station_guard=guard)
     server = uvicorn.Server(
         uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", log_config=None)
     )
@@ -175,7 +177,12 @@ def main() -> None:
     logger.info("Usługa gotowa na porcie %s", port)
 
     api = DesktopApi(app.state.updater)
-    window = webview.create_window("Anonimizator", url, js_api=api, **WINDOW_OPTIONS)  # type: ignore[arg-type]
+    window = webview.create_window(
+        "Anonimizator",
+        guard.enter_url(),
+        js_api=api,
+        **WINDOW_OPTIONS,  # type: ignore[arg-type]
+    )
     api._attach_window(window)
     webview.start(gui="edgechromium")
     logger.info("Okno zamknięte")

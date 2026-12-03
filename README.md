@@ -41,6 +41,7 @@ Plan, decyzje i zasady pracy: [CLAUDE.md](CLAUDE.md).
 - **Awaryjne konto administratora** (domyślnie wyłączone): hasło jako skrót argon2 w `ANONIMIZATOR_LOCAL_ADMIN_HASH`, skrót generuje `anonimizator-server hash-password`.
 - **Izolacja**: każdy użytkownik widzi tylko swoje pliki robocze, zadania i wyniki wsadowe. Ścieżki na dysku serwera (otwieranie z folderu, zapis do folderu) są tylko w trybie stanowiskowym.
 - **HTTPS** wymagany (uvicorn z certyfikatem PEM, nagłówek HSTS), nagłówki bezpieczeństwa (CSP, X-Frame-Options, nosniff) w obu trybach. Bez certyfikatu i konfiguracji logowania serwer nie wystartuje. Tryb stanowiskowy odmawia startu poza 127.0.0.1.
+- **Tryb stanowiskowy: tylko okno aplikacji ma dostęp do API.** Launcher tworzy w pamięci jednorazowy token wejścia, okno wymienia go na ciasteczko `HttpOnly; SameSite=Strict` z osobnym sekretem. Backend sprawdza też nagłówki `Host` (`127.0.0.1:<port>`, ochrona przed DNS rebinding) i `Origin` (żądania zmieniające dane). Strony WWW i inni użytkownicy komputera nie mają dostępu (`backend/app/auth/station.py`).
 - **Dziennik audytu** i ekran „Dziennik i statystyki” (administrator): użytkownik, czas, nazwa pliku, operacja, liczby wykryć wg typu, bez wartości. Statystyki z 30 dni.
 - **Usługa Windows**: `installer/winsw/Anonimizator.xml` (WinSW), start `python -m app.server`.
 - **Test obciążeniowy**: `backend/tests/load/locustfile.py` (10 użytkowników, tekst 5 000 znaków), uruchamiany ręcznie przeciw serwerowi.
@@ -116,7 +117,9 @@ uv run anonimizator-server   # sam serwer: http://127.0.0.1:8765
 ```
 
 Podczas pracy nad interfejsem: `uv run anonimizator-server` oraz `npm run dev` w `frontend/`
-(Vite przekierowuje `/api` do backendu).
+(Vite przekierowuje `/api` do backendu). Uwaga: `anonimizator-server` w trybie stanowiskowym
+nie ma ochrony z launchera (brak tokenu okna), więc API jest otwarte dla procesów lokalnych;
+używaj go tylko do pracy nad kodem.
 
 ## Testy i lint
 
