@@ -26,6 +26,7 @@ from app.api import (
 from app.auth.middleware import auth_middleware
 from app.auth.service import LoginThrottle, purge_sessions
 from app.auth.station import StationGuard
+from app.core import safe_errors
 from app.core.config import Mode, Settings, get_settings
 from app.core.offline import enforce_offline
 from app.db.session import Database, run_migrations
@@ -62,6 +63,7 @@ def create_app(
     """
     settings = settings or get_settings()
     enforce_offline()
+    safe_errors.install()  # dziennik bez komunikatów wyjątków (mogą zawierać dane osobowe)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

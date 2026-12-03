@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.regex_safety import UnsafeRegexError, ensure_safe_regex
 from app.db.models import CustomRecognizer, DisabledRecognizer
 
 # Flagi, z którymi Presidio stosuje wzorce (AnalyzerEngine.analyze, regex_flags).
@@ -219,7 +220,18 @@ def _check_name(
         raise RecognizerError("Rozpoznawacz o tej nazwie już istnieje.", 409)
 
 
+def check_safe(data: CustomRecognizerData) -> None:
+    """Każdy wzorzec musi działać szybko także na długim tekście (ReDoS). Sprawdzamy przy
+    zapisie i przed testem na żywo, a nie przy wczytywaniu z bazy."""
+    for p in data.patterns:
+        try:
+            ensure_safe_regex(f"(?-i:{p.regex})" if data.case_sensitive else p.regex)
+        except UnsafeRegexError as exc:
+            raise RecognizerError(f"Wzorzec „{p.name}”: {exc}", 422) from exc
+
+
 def create(session: Session, data: CustomRecognizerData, builtin: set[str]) -> CustomRecognizerOut:
+    check_safe(data)
     _check_name(session, data, builtin, None)
     row = CustomRecognizer(name=data.name, data=data.model_dump())
     session.add(row)
@@ -234,6 +246,7 @@ def update(
     row = session.get(CustomRecognizer, rec_id)
     if row is None:
         raise RecognizerError("Nie ma takiego rozpoznawacza.", 404)
+    check_safe(data)
     _check_name(session, data, builtin, rec_id)
     row.name = data.name
     row.data = data.model_dump()

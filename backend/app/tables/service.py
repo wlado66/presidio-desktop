@@ -19,7 +19,6 @@ from datetime import date, datetime, time
 from pathlib import Path
 from typing import Any
 
-import openpyxl
 from pandas import DataFrame
 from presidio_analyzer import AnalyzerEngine, PatternRecognizer, RecognizerResult
 from presidio_anonymizer import AnonymizerEngine
@@ -27,7 +26,7 @@ from presidio_anonymizer.entities import OperatorConfig as PresidioOperator
 from presidio_structured import PandasAnalysisBuilder, StructuredAnalysis, StructuredEngine
 
 from app.documents.text_files import CsvHandler
-from app.documents.xlsx_files import clear_metadata
+from app.documents.xlsx_files import clear_metadata, load_workbook
 from app.profiles.schemas import ProfileData
 from app.tables.models import PREVIEW_ROWS, ColumnInfo, ColumnRule, PhraseRule, TableInfo
 from app.text.service import DENY_LIST_ENTITY, operator_config, profile_entities
@@ -115,7 +114,7 @@ def read_tables(path: Path) -> list[Table]:
         rows, _, _ = CsvHandler()._read(path)
         return [_make_table(0, path.stem, rows)]
     if ext == ".xlsx":
-        wb = openpyxl.load_workbook(path)
+        wb = load_workbook(path)
         return [
             _make_table(
                 i,
@@ -384,7 +383,7 @@ def write_tables(
         with target.open("x", encoding=enc, newline="") as f:
             csv.writer(f, dialect).writerows(rows)
     else:
-        wb = openpyxl.load_workbook(source)
+        wb = load_workbook(source)
         for t, r, c, value in changes:
             wb.worksheets[t.index].cell(row=r + 1, column=c + 1, value=value)
         for ws in wb.worksheets:  # komentarze mogą zawierać dane osobowe

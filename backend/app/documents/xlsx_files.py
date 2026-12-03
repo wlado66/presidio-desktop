@@ -9,7 +9,20 @@ from typing import Any
 import openpyxl
 from openpyxl.comments import Comment
 
+from app.documents.archive_limits import check_office_package
 from app.documents.base import DocumentHandler, Segment
+
+
+def load_workbook(path: Path) -> Any:
+    """Otwiera XLSX po kontroli archiwum (bomba ZIP).
+
+    Plik otwieramy sami i zawsze zamykamy: openpyxl po błędzie parsowania zostawia archiwum
+    otwarte, a na Windows nie dałoby się wtedy usunąć kopii roboczej z danymi osobowymi.
+    """
+    check_office_package(path)
+    with open(path, "rb") as f:
+        return openpyxl.load_workbook(f)
+
 
 _INVALID_TITLE = re.compile(r"[\[\]:*?/\\]")
 
@@ -80,11 +93,11 @@ class XlsxHandler(DocumentHandler):
         return out
 
     def extract(self, source: Path) -> list[Segment]:
-        wb = openpyxl.load_workbook(source)
+        wb = load_workbook(source)
         return [seg for seg, _ in self._segments(wb)]
 
     def write(self, source: Path, target: Path, replacements: dict[str, str]) -> None:
-        wb = openpyxl.load_workbook(source)
+        wb = load_workbook(source)
         used_titles = {ws.title for ws in wb.worksheets}
         for seg, (kind, obj) in self._segments(wb):
             new = replacements.get(seg.id)
@@ -114,7 +127,7 @@ class XlsxHandler(DocumentHandler):
         wb.save(target)
 
     def append_note(self, path: Path, lines: list[str]) -> bool:
-        wb = openpyxl.load_workbook(path)
+        wb = load_workbook(path)
         used = {ws.title for ws in wb.worksheets}
         title, n = NOTE_SHEET, 2
         while title in used:
@@ -128,7 +141,7 @@ class XlsxHandler(DocumentHandler):
         return True
 
     def all_text(self, path: Path) -> str:
-        wb = openpyxl.load_workbook(path)
+        wb = load_workbook(path)
         texts = [seg.text for seg, _ in self._segments(wb)]
         p = wb.properties
         texts += [p.creator or "", p.lastModifiedBy or "", p.title or "", p.subject or ""]

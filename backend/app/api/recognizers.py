@@ -179,6 +179,10 @@ def test_recognizer(body: TestRequest, engines: EnginesDep) -> TestResponse:
     (z kontekstem), bez progu pewności. Tekst nie jest nigdzie zapisywany."""
     analyzer, _ = engines
     data = body.recognizer
+    try:
+        custom.check_safe(data)  # test jest dostępny dla każdego użytkownika (ReDoS)
+    except RecognizerError as exc:
+        raise _error(exc) from exc
     results = analyzer.analyze(
         text=body.text,
         language=data.language,

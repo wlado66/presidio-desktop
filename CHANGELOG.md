@@ -10,6 +10,17 @@ w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
   `HttpOnly; SameSite=Strict`. Strony WWW otwarte w przeglądarce (także przez podstawienie
   adresu DNS) i inni użytkownicy tego samego komputera nie mają już dostępu do plików roboczych
   ani do otwierania plików z dysku.
+- **Ochrona przed bombami ZIP także w DOCX i XLSX** (oraz w pakiecie DOCX w paczce
+  Legislatora): przed otwarciem sprawdzana jest liczba części, rozmiar po rozpakowaniu
+  (do 512 MB) i stopień kompresji.
+- **Pliki z błędnym XML nie zostawiają kopii roboczej**: po błędzie odczytu XLSX lub DOCX
+  kopia z danymi jest usuwana (wcześniej na Windows mogła zostać na dysku).
+- **Wyrażenia regularne sprawdzane pod kątem ReDoS**: własne rozpoznawacze, test na żywo
+  i lista dozwolona w trybie „regex” odrzucają wzorce, które na długim tekście działałyby
+  bardzo wolno i blokowały analizę. Import profilu YAML odrzuca aliasy.
+- **Dziennik i baza bez danych z dokumentów**: dziennik techniczny zapisuje przebieg błędu
+  bez treści komunikatów wyjątków, a do bazy i raportów trafiają tylko komunikaty aplikacji.
+  Szczegółowe komunikaty Presidio (zawierające słowa z tekstu) są wyłączone na stałe.
 
 ## [1.2.0] - 2026-12-03
 

@@ -25,12 +25,10 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
+from app.core.safe_errors import public_message
+from app.documents.archive_limits import ZIP_LIMITS, check_office_package, check_zip
 from app.documents.base import Box, DocumentHandler, Segment, Span, UnsupportedFormatError
 
-MAX_MEMBERS = 2000
-MAX_TOTAL_SIZE = 1024 * 1024 * 1024  # 1 GB po rozpakowaniu
-MAX_RATIO = 200  # podejrzanie wysoka kompresja (bomba ZIP) dla dużych plików
-RATIO_MIN_SIZE = 10 * 1024 * 1024
 NOTE_MEMBER = "wylaczenie_jawnosci.txt"
 LEGISLATOR_CONTENT = "Content/LegalAct.dat"
 
@@ -76,11 +74,7 @@ class ZipHandler(DocumentHandler):
 
     # --- odczyt -------------------------------------------------------------------
     def _check(self, zf: zipfile.ZipFile) -> None:
-        infos = zf.infolist()
-        if len(infos) > MAX_MEMBERS:
-            raise UnsupportedFormatError(f"Archiwum ma ponad {MAX_MEMBERS} plików.")
-        total = 0
-        for info in infos:
+        for info in zf.infolist():
             if info.flag_bits & 0x1:
                 raise UnsupportedFormatError(
                     "Archiwum jest zaszyfrowane hasłem. Rozpakuj je i wczytaj pliki osobno."
@@ -91,22 +85,23 @@ class ZipHandler(DocumentHandler):
                     f"Archiwum używa metody kompresji {method}, której aplikacja jeszcze "
                     "nie obsługuje. Prześlij przykładowy plik, żeby dodać tę metodę."
                 )
-            total += info.file_size
-            if info.file_size > RATIO_MIN_SIZE and info.file_size > MAX_RATIO * max(
-                info.compress_size, 1
-            ):
-                raise UnsupportedFormatError("Archiwum wygląda na uszkodzone (bomba ZIP).")
-        if total > MAX_TOTAL_SIZE:
-            raise UnsupportedFormatError("Archiwum po rozpakowaniu przekracza 1 GB.")
+        # Liczba plików, rozmiar po rozpakowaniu, stopień kompresji (bomba ZIP).
+        check_zip(zf, ZIP_LIMITS)
 
     def _handler(self, zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> DocumentHandler | None:
         handler = self._inner(info.filename)
         if handler is None and info.filename.lower().endswith(".dat"):
             # Legislator: Content/LegalAct.dat to pakiet DOCX z treścią edytora.
             try:
-                with zf.open(info) as f, zipfile.ZipFile(io.BytesIO(f.read())) as inner:
+                with zf.open(info) as f:
+                    data = io.BytesIO(f.read())
+                with zipfile.ZipFile(data) as inner:
                     if "word/document.xml" in inner.namelist():
+                        # Pakiet w pakiecie: te same limity co dla DOCX (bomba ZIP).
+                        check_office_package(data)
                         handler = self._inner("x.docx")
+            except UnsupportedFormatError:
+                raise
             except (zipfile.BadZipFile, OSError, ValueError):
                 handler = None
         return handler
@@ -223,7 +218,7 @@ class ZipHandler(DocumentHandler):
                     except Exception as exc:  # noqa: BLE001
                         out.append(
                             f"Pominięto (nie udało się odczytać, nie trafi do eksportu): "
-                            f"{info.filename} – {exc}"
+                            f"{info.filename} – {public_message(exc)}"
                         )
         return out
 

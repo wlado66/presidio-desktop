@@ -14,6 +14,7 @@ from typing import Any
 from presidio_analyzer import AnalyzerEngine
 from presidio_anonymizer import AnonymizerEngine
 
+from app.core.safe_errors import public_message
 from app.documents.registry import SUPPORTED_EXTENSIONS
 from app.jobs.queue import JobContext
 from app.profiles.schemas import ProfileData
@@ -128,7 +129,7 @@ def run_batch(
             if on_file:
                 on_file(row["plik"], {}, False)
         except Exception as exc:  # noqa: BLE001 – błąd jednego pliku nie przerywa całości
-            row["status"] = f"błąd: {exc}"
+            row["status"] = f"błąd: {public_message(exc)}"  # raport CSV: bez treści
             if on_file:
                 on_file(row["plik"], {}, False)
         rows.append(row)
