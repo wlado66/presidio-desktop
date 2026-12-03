@@ -95,3 +95,25 @@ class AuditEntry(Base):
     filename: Mapped[str | None] = mapped_column(String(260), nullable=True)
     counts: Mapped[dict[str, int]] = mapped_column(JSON, default=dict)
     success: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class CustomRecognizer(Base):
+    """Własny rozpoznawacz (ekran Rozpoznawacze): wzorce, lista słów, kontekst. Bez PII."""
+
+    __tablename__ = "custom_recognizers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    data: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
+
+
+class DisabledRecognizer(Base):
+    """Rozpoznawacz wbudowany wyłączony dla całej aplikacji (nazwa z rejestru Presidio)."""
+
+    __tablename__ = "disabled_recognizers"
+
+    name: Mapped[str] = mapped_column(String(120), primary_key=True)

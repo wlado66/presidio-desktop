@@ -101,6 +101,13 @@ async function apiError(resp: Response): Promise<ApiError> {
   try {
     const body = (await resp.json()) as { detail?: unknown };
     if (typeof body.detail === 'string') message = body.detail;
+    else if (Array.isArray(body.detail)) {
+      // błędy walidacji FastAPI/Pydantic: [{ msg: 'Value error, …' }, …]
+      const msgs = (body.detail as { msg?: unknown }[])
+        .map((d) => (typeof d.msg === 'string' ? d.msg.replace(/^Value error, /, '') : ''))
+        .filter(Boolean);
+      if (msgs.length) message = msgs.join(' ');
+    }
   } catch {
     // brak treści JSON
   }
@@ -514,6 +521,69 @@ export const tablesApi = {
         note: opts.note ?? null,
       }),
     ),
+};
+
+// --- Rozpoznawacze -------------------------------------------------------------------
+export interface BuiltinRecognizer {
+  name: string;
+  entities: string[];
+  languages: string[];
+  kind: 'pattern' | 'ner' | 'other';
+  context: string[];
+  enabled: boolean;
+}
+
+export interface RecognizerPattern {
+  name: string;
+  regex: string;
+  score: number;
+}
+
+export interface CustomRecognizerData {
+  name: string;
+  entity_type: string;
+  language: 'pl' | 'en';
+  patterns: RecognizerPattern[];
+  deny_list: string[];
+  context: string[];
+  case_sensitive: boolean;
+  enabled: boolean;
+}
+
+export interface CustomRecognizer extends CustomRecognizerData {
+  id: number;
+}
+
+export const emptyRecognizer = (): CustomRecognizerData => ({
+  name: '',
+  entity_type: '',
+  language: 'pl',
+  patterns: [{ name: 'wzorzec', regex: '', score: 0.6 }],
+  deny_list: [],
+  context: [],
+  case_sensitive: false,
+  enabled: true,
+});
+
+export const recognizersApi = {
+  list: () =>
+    request<{ builtin: BuiltinRecognizer[]; custom: CustomRecognizer[] }>('/api/recognizers'),
+  setBuiltin: (name: string, enabled: boolean) =>
+    request<BuiltinRecognizer>(
+      `/api/recognizers/builtin/${encodeURIComponent(name)}`,
+      json('PUT', { enabled }),
+    ),
+  create: (data: CustomRecognizerData) =>
+    request<CustomRecognizer>('/api/recognizers/custom', json('POST', data)),
+  update: (id: number, data: CustomRecognizerData) =>
+    request<CustomRecognizer>(`/api/recognizers/custom/${id}`, json('PUT', data)),
+  remove: (id: number) => request<void>(`/api/recognizers/custom/${id}`, { method: 'DELETE' }),
+  /** Test definicji na przykładowym tekście (bez zapisu). */
+  test: (recognizer: CustomRecognizerData, text: string, signal?: AbortSignal) =>
+    request<{ detections: Detection[] }>('/api/recognizers/test', {
+      ...json('POST', { recognizer, text }),
+      signal,
+    }),
 };
 
 // --- Deanonimizacja ----------------------------------------------------------------
