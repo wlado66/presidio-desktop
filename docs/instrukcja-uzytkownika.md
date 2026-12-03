@@ -130,6 +130,11 @@ Jak wygląda wynik:
   sprawdza tekst takich stron ponownie: jeśli znajdzie dane, których nie było w przeglądzie, wstrzymuje
   eksport i dopisuje je do przeglądu (oznaczone „Kontrola OCR przy eksporcie”). Zdecyduj, czy je zakryć,
   i wyeksportuj plik ponownie.
+- **Szyfrowanie (odwracalne) w PDF** – zaszyfrowana wartość jest dłuższa niż miejsce po zakrytym
+  tekście, więc w samym PDF jej nie zmieścisz. Dlatego strony z zaszyfrowanymi danymi aplikacja
+  szyfruje kluczem i zapisuje obok eksportu w pliku `…_szyfrogram.json` (jak przy obrazach, rozdział 5a).
+  Przechowuj go razem z PDF; przywrócisz go na ekranie Deanonimizacja (rozdział 8). W DOCX, XLSX,
+  TXT i CSV zaszyfrowana wartość jest wpisana w tekst i osobny plik nie jest potrzebny.
 - **Paczka Legislatora** – wynikiem jest `<nazwa>_zanonimizowany.zip` z dokumentami do publikacji
   (`akt.docx` oraz PDF-y aktu, uzasadnienia i załączników). Pliki techniczne i podpis są pomijane.
 
@@ -156,7 +161,7 @@ wynik zawsze w nowym pliku.
 **Odwracalne zakrycie.** Jeśli profil używa sposobu „Szyfrowanie (odwracalne)”, podaj klucz
 (16, 24 albo 32 znaki) przed eksportem. Na obrazie te dane też są zamalowane, ale ich oryginalny
 wygląd aplikacja szyfruje kluczem i zapisuje obok eksportu w pliku `…_szyfrogram.json`. Przechowuj
-ten plik razem z obrazem; obraz przywrócisz na ekranie Deanonimizacja (rozdział 8). Dane z innymi
+ten plik razem z obrazem; obraz przywrócisz na ekranie Deanonimizacja (rozdział 8, sekcja „Plik”). Dane z innymi
 sposobami anonimizacji są zakrywane nieodwracalnie.
 
 Obrazy otwarte na ekranie Obrazy są widoczne także w Dokumentach (to te same pliki robocze).
@@ -199,12 +204,20 @@ zanonimizowanych sposobem „Szyfrowanie (odwracalne)”: wklej tekst, podaj klu
 (16, 24 albo 32 znaki) i kliknij „Odszyfruj”. Bez właściwego klucza danych nie da się odzyskać. Klucza
 aplikacja nie zapisuje, więc przechowuj go bezpiecznie poza aplikacją.
 
-**Obraz.** Obszary obrazu zakryte sposobem „Szyfrowanie (odwracalne)” (rozdział 5a) przywrócisz
-w sekcji „Obraz”: wybierz wyeksportowany obraz, zapisany obok niego plik `…_szyfrogram.json`, podaj
-klucz i kliknij „Przywróć obraz”. Obraz musi być dokładnie tym plikiem, który powstał przy eksporcie
-(po edycji lub ponownym zapisie aplikacja go nie przyjmie). Obszary zakryte innym sposobem zostają
-zamalowane. Przywrócony obraz zapisuje się jako nowy plik `<nazwa>_odszyfrowany.<rozszerzenie>`
-w wybranym folderze (w przeglądarce: do pobrania); aplikacja go nie przechowuje.
+**Plik.** W sekcji „Plik” odszyfrujesz cały wyeksportowany plik. Wybierz plik, podaj klucz i kliknij
+„Odszyfruj plik”:
+
+- **DOCX, XLSX, TXT, CSV** – wystarczy plik i klucz. Zaszyfrowane wartości zostaną zamienione na
+  oryginalne, formatowanie DOCX zostaje bez zmian.
+- **PDF i obrazy** – wybierz też plik `…_szyfrogram.json` zapisany obok eksportu (rozdziały 5 i 5a).
+  PDF lub obraz musi być dokładnie tym plikiem, który powstał przy eksporcie (po edycji lub ponownym
+  zapisie aplikacja go nie przyjmie). W PDF strony z zaszyfrowanymi danymi są podmieniane na wersję
+  bez zakrycia tych danych i pozostają przeszukiwalne. Przypis o wyłączeniu jawności na takiej stronie
+  znika razem z nią.
+
+Dane zakryte innym sposobem niż szyfrowanie pozostają zakryte. Wynik zapisuje się jako nowy plik
+`<nazwa>_odszyfrowany.<rozszerzenie>` w wybranym folderze (w przeglądarce: do pobrania); aplikacja go
+nie przechowuje.
 
 ## 9. Dziennik i statystyki (administrator)
 

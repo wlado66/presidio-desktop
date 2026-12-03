@@ -14,7 +14,7 @@ import { CopyRegular, LockOpenRegular } from '@fluentui/react-icons';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { deanonymizeApi, type DeanonymizeResult } from '../api/client';
-import { ImageRestore } from '../components/ImageRestore';
+import { FileRestore } from '../components/FileRestore';
 
 const useStyles = makeStyles({
   page: { display: 'grid', gap: '16px', gridTemplateColumns: 'minmax(0, 1fr)', maxWidth: '1000px' },
@@ -129,7 +129,7 @@ export function DeanonymizePage() {
       )}
 
       <Divider />
-      <ImageRestore allowed={!!allowed} />
+      <FileRestore allowed={!!allowed} />
     </section>
   );
 }

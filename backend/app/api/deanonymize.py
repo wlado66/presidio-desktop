@@ -1,9 +1,11 @@
-"""Deanonimizacja tekstu i obrazów (odszyfrowanie danych zaszyfrowanych kluczem AES)."""
+"""Deanonimizacja tekstu i plików (odszyfrowanie danych zaszyfrowanych kluczem AES)."""
 
+import tempfile
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -15,6 +17,7 @@ from app.deanonymize import service
 from app.deanonymize.service import DeanonymizeError, DeanonymizeResult
 from app.documents.image_files import ImageHandler, restore_image
 from app.documents.image_reversible import ReversibleError
+from app.documents.pdf_redact import restore_pdf
 from app.workspace import files
 
 router = APIRouter(prefix="/api", tags=["deanonymize"])
@@ -51,7 +54,7 @@ def deanonymize(req: DeanonymizeRequest, request: Request) -> DeanonymizeResult:
     return result
 
 
-class RestoredImage(BaseModel):
+class RestoredFile(BaseModel):
     filename: str
     saved_to: str
     restored: int
@@ -64,19 +67,54 @@ def restored_name(name: str) -> str:
     return f"{stem}_odszyfrowany{path.suffix.lower()}"
 
 
+SEALED_EXTENSIONS = (*ImageHandler.extensions, ".pdf")  # wymagają pliku `_szyfrogram.json`
+FILE_EXTENSIONS = (*service.TEXT_EXTENSIONS, *SEALED_EXTENSIONS)
+
+
+def _restore_text(workspace_root: Path, name: str, content: bytes, key: str) -> tuple[bytes, int]:
+    """DOCX, XLSX, TXT, CSV: szyfrogramy w tekście pliku odszyfrowane na miejscu.
+
+    Pliki pośrednie w katalogu roboczym aplikacji (ACL), usuwane od razu.
+    """
+    tmp = Path(tempfile.mkdtemp(prefix="odszyfrowanie-", dir=workspace_root))
+    try:
+        source = tmp / f"plik{Path(name).suffix.lower()}"
+        target = tmp / f"wynik{Path(name).suffix.lower()}"
+        source.write_bytes(content)
+        try:
+            counts = service.deanonymize_document(source, target, key)
+        except DeanonymizeError:
+            raise
+        except Exception as exc:  # noqa: BLE001 – uszkodzony plik
+            raise DeanonymizeError("Nie udało się odczytać pliku.") from exc
+        if not counts.restored:
+            raise DeanonymizeError(
+                "W pliku nie znaleziono wartości zaszyfrowanych przez aplikację."
+                if not counts.candidates
+                else "Nieprawidłowy klucz: żadnej wartości w pliku nie udało się odszyfrować."
+            )
+        return target.read_bytes(), counts.restored
+    finally:
+        files.remove_tree(tmp)
+
+
 @router.post(
-    "/deanonymize/image",
+    "/deanonymize/file",
     response_model=None,
     dependencies=[Depends(require_deanonymize)],
 )
-async def deanonymize_image(
+async def deanonymize_file(
     request: Request,
-    image: UploadFile,
-    data: UploadFile,
+    file: UploadFile,
     key: Annotated[str, Form(min_length=1, max_length=64)],
+    data: UploadFile | None = None,
     target_dir: Annotated[str | None, Form()] = None,
-) -> Response | RestoredImage:
-    """Przywraca na obrazie obszary zaszyfrowane przy eksporcie (plik `_szyfrogram.json`).
+) -> Response | RestoredFile:
+    """Deanonimizacja pliku wyeksportowanego z operatorem „Szyfrowanie (odwracalne)”.
+
+    - DOCX, XLSX, TXT, CSV: szyfrogramy w tekście są odszyfrowane na miejscu.
+    - PDF i obrazy: zaszyfrowane obszary wracają z pliku `_szyfrogram.json` (`data`),
+      obszary zakryte innym operatorem zostają zakryte.
 
     Tryb stanowiskowy z `target_dir`: zapis nowego pliku w wybranym folderze (bez
     nadpisywania). Inaczej: plik w odpowiedzi do pobrania. Wynik nie jest zapisywany
@@ -85,37 +123,53 @@ async def deanonymize_image(
     settings: Settings = request.app.state.settings
     owner = get_owner(request)
     sm = request.app.state.db.sessionmaker
-    name = Path(image.filename or "obraz.png").name
+    name = Path(file.filename or "plik").name
     suffix = Path(name).suffix.lower()
-    if suffix not in ImageHandler.extensions:
-        raise HTTPException(415, detail="Wybierz obraz JPG, PNG, TIFF albo BMP.")
+    if suffix not in FILE_EXTENSIONS:
+        raise HTTPException(
+            415,
+            detail="Wybierz plik DOCX, XLSX, TXT, CSV, PDF albo obraz (JPG, PNG, TIFF, BMP).",
+        )
+    sealed = suffix in SEALED_EXTENSIONS
+    if sealed and data is None:
+        raise HTTPException(
+            422, detail="Dla PDF i obrazów wybierz też plik szyfrogramu (…_szyfrogram.json)."
+        )
     if target_dir and settings.mode != Mode.STATION:
         raise HTTPException(403, detail="Zapis w folderze jest tylko w trybie stanowiskowym.")
     limit = settings.max_upload_mb * 1024 * 1024
-    image_bytes = await image.read(limit + 1)
-    sidecar = await data.read(limit + 1)
-    if len(image_bytes) > limit or len(sidecar) > limit:
+    content = await file.read(limit + 1)
+    sidecar = await data.read(limit + 1) if sealed and data is not None else b""
+    if len(content) > limit or len(sidecar) > limit:
         raise HTTPException(413, detail=f"Plik jest większy niż {settings.max_upload_mb} MB.")
     try:
         service.validate_key(key)
-        restored, count = restore_image(image_bytes, suffix, sidecar, key)
+        if suffix == ".pdf":
+            restored, count = restore_pdf(content, sidecar, key)
+        elif sealed:
+            restored, count = restore_image(content, suffix, sidecar, key)
+        else:
+            restored, count = await run_in_threadpool(
+                _restore_text, request.app.state.workspace.root, name, content, key
+            )
     except (DeanonymizeError, ReversibleError) as exc:
-        audit.record(sm, owner, "deanonymize_image", name, success=False)
+        audit.record(sm, owner, "deanonymize_file", name, success=False)
         raise HTTPException(422, detail=str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001 – uszkodzony obraz
-        audit.record(sm, owner, "deanonymize_image", name, success=False)
-        raise HTTPException(422, detail="Nie udało się odczytać obrazu.") from exc
-    audit.record(sm, owner, "deanonymize_image", name, {"ENCRYPTED_AREA": count})
+    except Exception as exc:  # noqa: BLE001 – uszkodzony plik
+        audit.record(sm, owner, "deanonymize_file", name, success=False)
+        raise HTTPException(422, detail="Nie udało się odczytać pliku.") from exc
+    counts = {"ENCRYPTED_AREA" if sealed else "ENCRYPTED": count}
+    audit.record(sm, owner, "deanonymize_file", name, counts)
 
     out_name = restored_name(name)
     if not target_dir:
         return Response(
             restored,
-            media_type=image.content_type or "application/octet-stream",
+            media_type=file.content_type or "application/octet-stream",
             headers={
                 "Content-Disposition": f'attachment; filename="{out_name}"',
                 "Cache-Control": "no-store",
-                "X-Restored-Areas": str(count),
+                "X-Restored-Count": str(count),
             },
         )
     folder = Path(target_dir)
@@ -126,4 +180,4 @@ async def deanonymize_image(
     target = files.unique_path(folder, out_name)
     with target.open("xb") as f:  # „x”: nigdy nie nadpisuje
         f.write(restored)
-    return RestoredImage(filename=target.name, saved_to=str(target), restored=count)
+    return RestoredFile(filename=target.name, saved_to=str(target), restored=count)

@@ -254,7 +254,7 @@ test('profil z szyfrowaniem: informacja o odwracalności i plik szyfrogramu przy
   fireEvent.click(exportButton);
   expect(
     await screen.findByText(
-      /Plik do przywrócenia zaszyfrowanych obszarów: wniosek_zanonimizowany_szyfrogram\.json/,
+      /Plik do przywrócenia zaszyfrowanych danych: wniosek_zanonimizowany_szyfrogram\.json/,
     ),
   ).toBeInTheDocument();
   expect(

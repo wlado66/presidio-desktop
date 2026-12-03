@@ -10,11 +10,17 @@ from __future__ import annotations
 import base64
 import binascii
 import re
+from pathlib import Path
 
 from presidio_anonymizer import DeanonymizeEngine
 from presidio_anonymizer.entities import InvalidParamError, OperatorConfig, OperatorResult
 from presidio_anonymizer.operators import Decrypt, Encrypt
 from pydantic import BaseModel
+
+from app.documents.base import DocumentHandler
+from app.documents.docx_files import DocxHandler
+from app.documents.text_files import CsvHandler, TxtHandler
+from app.documents.xlsx_files import XlsxHandler
 
 TOKEN = re.compile(r"(?<![A-Za-z0-9_\-=])[A-Za-z0-9_\-]{43,}={0,2}(?![A-Za-z0-9_\-=])")
 ENTITY = "ENCRYPTED"
@@ -87,3 +93,39 @@ def deanonymize(text: str, key: str) -> DeanonymizeResult:
         candidates=len(candidates),
         failed=len(candidates) - len(found),
     )
+
+
+# Formaty, w których szyfrogram jest tekstem w pliku: odszyfrowanie na miejscu.
+TEXT_HANDLERS: list[DocumentHandler] = [DocxHandler(), XlsxHandler(), TxtHandler(), CsvHandler()]
+TEXT_EXTENSIONS = tuple(ext for h in TEXT_HANDLERS for ext in h.extensions)
+
+
+class DocumentCounts(BaseModel):
+    restored: int  # odszyfrowane wartości
+    candidates: int  # wartości wyglądające na szyfrogram
+    failed: int
+
+
+def deanonymize_document(source: Path, target: Path, key: str) -> DocumentCounts:
+    """Zapisuje do `target` kopię `source` (DOCX, XLSX, TXT, CSV) z odszyfrowanymi
+    wartościami. DOCX zachowuje formatowanie (zmiana w fragmentach akapitu).
+
+    Gdy nie ma czego odszyfrować, `target` nie powstaje.
+    """
+    validate_key(key)
+    ext = source.suffix.lower()
+    handler = next((h for h in TEXT_HANDLERS if ext in h.extensions), None)
+    if handler is None:
+        raise DeanonymizeError(f"Format „{ext}” nie jest obsługiwany.")
+    replacements: dict[str, str] = {}
+    restored = candidates = failed = 0
+    for segment in handler.extract(source):
+        result = deanonymize(segment.text, key)
+        candidates += result.candidates
+        failed += result.failed
+        if result.items:
+            restored += len(result.items)
+            replacements[segment.id] = result.text
+    if replacements:
+        handler.write(source, target, replacements)
+    return DocumentCounts(restored=restored, candidates=candidates, failed=failed)

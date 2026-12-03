@@ -14,6 +14,15 @@ w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
   zakrytych miejsc są szyfrowane kluczem (AES-GCM) i zapisywane obok eksportu w pliku
   `…_szyfrogram.json`. Ekran Deanonimizacja przywraca je (sekcja „Obraz”); miejsca zakryte innymi
   operatorami pozostają zamalowane.
+- Deanonimizacja plików (sekcja „Plik”, zastępuje sekcję „Obraz”): DOCX, XLSX, TXT i CSV są
+  odszyfrowywane na miejscu (DOCX z zachowaniem formatowania), PDF i obrazy z plikiem
+  `…_szyfrogram.json`. Wynik to nowy plik `<nazwa>_odszyfrowany.<rozszerzenie>`.
+- Odwracalne szyfrowanie w PDF: szyfrogram nie mieści się w polu redakcji, więc strony z danymi
+  zaszyfrowanymi trafiają (zaszyfrowane AES-GCM, zakryte tylko w miejscach innych operatorów) do pliku
+  `…_szyfrogram.json` obok eksportu; przywrócenie podmienia te strony. Szyfrogram powstaje po
+  dopisaniu przypisu, więc pasuje do pliku z przypisem.
+- API: `POST /api/deanonymize/file` (plik, opcjonalnie `data` z szyfrogramem, klucz) zastępuje
+  `POST /api/deanonymize/image`; nagłówek `X-Restored-Count`.
 
 ## [1.1.1] - 2026-12-01
 

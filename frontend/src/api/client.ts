@@ -524,7 +524,7 @@ export interface DeanonymizeResult {
   failed: number;
 }
 
-export interface RestoredImage {
+export interface RestoredFile {
   filename: string;
   /** Pełna ścieżka zapisu (tryb stanowiskowy) albo null, gdy plik jest do pobrania. */
   saved_to: string | null;
@@ -537,20 +537,23 @@ export const deanonymizeApi = {
   permissions: () => request<{ permissions: string[] }>('/api/permissions'),
   run: (text: string, key: string) =>
     request<DeanonymizeResult>('/api/deanonymize', json('POST', { text, key })),
-  /** Przywraca na obrazie obszary zaszyfrowane przy eksporcie (obraz + plik szyfrogramu). */
-  restoreImage: async (
-    image: File,
-    data: File,
+  /**
+   * Odszyfrowuje plik eksportu: DOCX/XLSX/TXT/CSV na miejscu, PDF i obrazy z plikiem
+   * szyfrogramu (`data`).
+   */
+  restoreFile: async (
+    file: File,
+    data: File | null,
     key: string,
     targetDir?: string,
-  ): Promise<RestoredImage> => {
+  ): Promise<RestoredFile> => {
     const form = new FormData();
-    form.append('image', image);
-    form.append('data', data);
+    form.append('file', file);
+    if (data) form.append('data', data);
     form.append('key', key);
     if (targetDir) {
       form.append('target_dir', targetDir);
-      const saved = await request<Omit<RestoredImage, 'url'>>('/api/deanonymize/image', {
+      const saved = await request<Omit<RestoredFile, 'url'>>('/api/deanonymize/file', {
         method: 'POST',
         body: form,
       });
@@ -558,7 +561,7 @@ export const deanonymizeApi = {
     }
     const headers = new Headers();
     if (csrfToken) headers.set('X-CSRF-Token', csrfToken);
-    const resp = await fetch('/api/deanonymize/image', {
+    const resp = await fetch('/api/deanonymize/file', {
       method: 'POST',
       body: form,
       headers,
@@ -566,11 +569,11 @@ export const deanonymizeApi = {
     });
     if (!resp.ok) throw await apiError(resp);
     const disposition = resp.headers.get('content-disposition') ?? '';
-    const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? image.name;
+    const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? file.name;
     return {
       filename,
       saved_to: null,
-      restored: Number(resp.headers.get('x-restored-areas') ?? 0),
+      restored: Number(resp.headers.get('x-restored-count') ?? 0),
       url: URL.createObjectURL(await resp.blob()),
     };
   },
