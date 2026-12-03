@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# Token tylko do odczytu (zasada najmniejszych uprawnień, alert CodeQL).
+permissions:
+  contents: read
+
 jobs:
   backend:
     strategy:
@@ -14,7 +18,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
       - name: Tesseract OCR (pol+eng) do testów skanów i obrazów
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-pol
@@ -56,7 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
       - name: pip-audit (zależności Pythona z uv.lock, także instalator i okno)
         run: |
           uv export --frozen --no-hashes --no-emit-project --all-extras --format requirements-txt -o requirements-audit.txt
