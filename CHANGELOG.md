@@ -3,27 +3,25 @@
 Format: każda wersja ma sekcję `## [X.Y.Z] - RRRR-MM-DD`. Treść sekcji staje się opisem wydania
 w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
 
-## [Niewydane]
+## [1.2.1] - 2026-12-03
 
-- **Ochrona lokalnego API w trybie stanowiskowym**: usługa na 127.0.0.1 przyjmuje żądania tylko
-  z okna aplikacji. Okno dostaje przy starcie jednorazowy token, a w zamian ciasteczko
-  `HttpOnly; SameSite=Strict`. Strony WWW otwarte w przeglądarce (także przez podstawienie
-  adresu DNS) i inni użytkownicy tego samego komputera nie mają już dostępu do plików roboczych
-  ani do otwierania plików z dysku.
-- **Ochrona przed bombami ZIP także w DOCX i XLSX** (oraz w pakiecie DOCX w paczce
-  Legislatora): przed otwarciem sprawdzana jest liczba części, rozmiar po rozpakowaniu
-  (do 512 MB) i stopień kompresji.
-- **Pliki z błędnym XML nie zostawiają kopii roboczej**: po błędzie odczytu XLSX lub DOCX
-  kopia z danymi jest usuwana (wcześniej na Windows mogła zostać na dysku).
-- **Wyrażenia regularne sprawdzane pod kątem ReDoS**: własne rozpoznawacze, test na żywo
-  i lista dozwolona w trybie „regex” odrzucają wzorce, które na długim tekście działałyby
-  bardzo wolno i blokowały analizę. Import profilu YAML odrzuca aliasy.
-- **Dziennik i baza bez danych z dokumentów**: dziennik techniczny zapisuje przebieg błędu
-  bez treści komunikatów wyjątków, a do bazy i raportów trafiają tylko komunikaty aplikacji.
-  Szczegółowe komunikaty Presidio (zawierające słowa z tekstu) są wyłączone na stałe.
-- **Aktualizacja bibliotek interfejsu** z poprawkami bezpieczeństwa: react-router 7.18
-  (m.in. otwarte przekierowania i ReDoS w dopasowaniu ścieżek) oraz i18next 27
-  z react-i18next 18. Zależności dołączane do aplikacji nie mają znanych podatności.
+Wydanie z poprawkami bezpieczeństwa. Zalecana aktualizacja dla wszystkich instalacji.
+
+- **Ochrona lokalnej usługi na stanowisku**: z usługi aplikacji korzysta tylko jej okno. Strony WWW
+  otwarte w przeglądarce i inni użytkownicy tego samego komputera nie mają już dostępu do plików
+  roboczych ani do otwierania plików z dysku.
+- **Ochrona przed spreparowanymi plikami**: DOCX i XLSX (a także pakiet DOCX w paczce Legislatora)
+  są sprawdzane przed otwarciem, więc plik, który po rozpakowaniu zająłby gigabajty („bomba ZIP”),
+  jest odrzucany z czytelnym komunikatem.
+- **Uszkodzony plik nie zostawia kopii roboczej**: po błędzie odczytu XLSX lub DOCX kopia z danymi
+  jest od razu usuwana (wcześniej mogła zostać na dysku).
+- **Wyrażenia regularne sprawdzane pod kątem wydajności**: własne rozpoznawacze, test na żywo
+  i lista dozwolona w trybie „regex” odrzucają wzorce, które na długim tekście blokowałyby analizę.
+  Import profilu YAML odrzuca aliasy.
+- **Dziennik i baza bez danych z dokumentów**: dziennik techniczny zapisuje przebieg błędu bez treści
+  komunikatów, a do bazy i raportów trafiają tylko komunikaty aplikacji. Szczegółowe komunikaty
+  biblioteki Presidio (ze słowami z tekstu) są wyłączone na stałe.
+- **Aktualizacja bibliotek interfejsu** z poprawkami bezpieczeństwa (react-router 7, i18next 27).
 
 ## [1.2.0] - 2026-12-03
 
