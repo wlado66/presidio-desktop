@@ -50,7 +50,10 @@ jobs:
       - name: Budowanie (model polski, szybka kompresja)
         run: ./installer/build.ps1 -Models pl_core_news_lg -Compression lzma2/fast
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          # Stały adres Tesseracta: bez zapytania do API GitHub (i bez tokenu), powtarzalny build.
+          # Nowsza wersja: https://github.com/UB-Mannheim/tesseract/releases
+          TESSERACT_URL: https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe
+          TESSERACT_SHA256: C885FFF6998E0608BA4BB8AB51436E1C6775C2BAFC2559A19B423E18678B60C9
 
       - name: Cicha instalacja (stanowisko)
         run: |
