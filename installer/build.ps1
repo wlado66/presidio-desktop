@@ -17,8 +17,10 @@ param(
     [string]$PythonVersion = "3.12.10",
     [string[]]$Models = @("pl_core_news_lg", "en_core_web_lg"),
     [string]$WinSWVersion = "2.12.0",
-    # Pusty: najnowsze wydanie UB Mannheim (API GitHub; w CI z GITHUB_TOKEN). Można podać stały adres.
+    # Pusty: najnowsze wydanie UB Mannheim (API GitHub, opcjonalnie z GITHUB_TOKEN). W CI stały adres z TESSERACT_URL.
     [string]$TesseractUrl = $env:TESSERACT_URL,
+    # Oczekiwana suma SHA-256 instalatora Tesseracta; przy niezgodności build jest przerywany. Pusty: bez sprawdzania.
+    [string]$TesseractSha256 = $env:TESSERACT_SHA256,
     [string]$Compression = "lzma2/ultra64",
     [switch]$SkipTesseract,
     [switch]$SkipFrontend,
@@ -147,6 +149,15 @@ if (-not $SkipTesseract) {
     Write-Host "    Tesseract: $TesseractUrl"
     $tessSetup = Join-Path $Downloads (Split-Path -Leaf $TesseractUrl)
     Get-File $TesseractUrl $tessSetup
+    if ($TesseractSha256) {
+        $actual = (Get-FileHash $tessSetup -Algorithm SHA256).Hash
+        if ($actual -ne $TesseractSha256.Trim()) {
+            # Usuń plik, żeby kolejne uruchomienie nie użyło go z pamięci podręcznej.
+            Remove-Item -Force $tessSetup
+            throw "Niezgodna suma SHA-256 instalatora Tesseracta: oczekiwano $TesseractSha256, jest $actual"
+        }
+        Write-Host "    SHA-256 zgodna: $actual"
+    }
     $tessDir = Join-Path $Build "tesseract"
     if (Test-Path $tessDir) { Remove-Item -Recurse -Force $tessDir }
     # Instalator NSIS rozpakowujemy 7-Zipem (bez instalowania w systemie, bez rejestru).
