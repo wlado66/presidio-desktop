@@ -4,14 +4,27 @@ name: Instalator
 # odbywa się tylko tutaj (przy budowaniu); zainstalowana aplikacja działa offline.
 # Tag v* (np. v1.2.2): instalator trafia jako asset do GitHub Release tego tagu.
 # Ręczne uruchomienie: instalator jako artefakt przechowywany 1 dzień.
+# Pull request ze zmianami instalatora: tylko budowanie i testy, bez artefaktu i bez publikacji.
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths:
+      - "installer/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "desktop/**"
+      - ".github/workflows/installer.yml"
   workflow_dispatch:
 
 # Token tylko do odczytu (zasada najmniejszych uprawnień, alert CodeQL).
 permissions:
   contents: read
+
+# Nowy push do tej samej gałęzi/PR anuluje poprzedni build; buildy z tagów nigdy nie są anulowane.
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   build:
