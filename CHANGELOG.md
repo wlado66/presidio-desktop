@@ -3,6 +3,26 @@
 Format: każda wersja ma sekcję `## [X.Y.Z] - RRRR-MM-DD`. Treść sekcji staje się opisem wydania
 w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
 
+## [1.3.0] - 2026-12-07
+
+Nowy sposób anonimizacji przy eksporcie: czarne zacienienie.
+
+- **Sposób anonimizacji: Etykiety / Czarne zacienienie** na ekranach Dokumenty i Wsadowo. Domyślnie
+  zostają etykiety (np. `<PERSON>`). Czarne zacienienie zastępuje dane znakami „█” na czarnym tle,
+  jak ręczne zaczernienie na papierze, a oryginalny tekst jest usuwany z pliku. Aplikacja zapamiętuje
+  wybór w ustawieniach użytkownika.
+  - **PDF z warstwą tekstu**: czarne pola bez etykiety, tekst pod nimi jest trwale usuwany.
+  - **PDF ze skanem i obrazy**: zamalowanie na czarno, warstwa OCR bez zakrytych danych.
+  - **DOCX**: znaki „█” z czarnym tłem i czarną czcionką, także w nagłówkach, stopkach, przypisach
+    i komentarzach; reszta formatowania zostaje.
+  - **Excel**: komórka zakryta w całości dostaje czarne wypełnienie, fragment komórki – czarne znaki „█”.
+  - **Paczki z Legislatora**: ten sam tryb dla dokumentów wynikowych.
+- **Długość zacienienia** w Ustawieniach: taka jak oryginał albo zawsze stała (np. 8 znaków), żeby
+  nie zdradzać długości ukrytego tekstu.
+- Przypis o wyłączeniu jawności (art. 8 ust. 5 UDIP) działa tak samo w obu trybach. Dziennik audytu
+  zapisuje, którego sposobu użyto, a plik roboczy – co zakryto (oryginał pozostaje bez zmian).
+- Instalator pobiera Tesseract ze stałego adresu i sprawdza jego sumę SHA-256.
+
 ## [1.2.1] - 2026-12-03
 
 Wydanie z poprawkami bezpieczeństwa. Zalecana aktualizacja dla wszystkich instalacji.
