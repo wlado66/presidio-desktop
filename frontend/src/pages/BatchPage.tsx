@@ -31,6 +31,7 @@ import {
   type BatchRow,
   type Job,
 } from '../api/client';
+import { MaskingChooser, useMaskingOptions } from '../components/MaskingChooser';
 import { NoteEditor, noteForExport, useNoteOptions } from '../components/NoteEditor';
 import { pickFolder, useDesktop } from '../desktop';
 import { useProfiles } from '../hooks';
@@ -57,6 +58,7 @@ export function BatchPage() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { note, setNote, persist } = useNoteOptions();
+  const { masking, setMasking } = useMaskingOptions();
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -64,7 +66,7 @@ export function BatchPage() {
   }, [profiles, profileId]);
 
   const profile = profiles.find((p) => p.id === profileId) ?? null;
-  const needsKey = profile ? usesEncryption(profile) : false;
+  const needsKey = profile && masking.style === 'labels' ? usesEncryption(profile) : false;
   const ready = !!profile && (desktop ? !!sourceDir && !!targetDir : files.length > 0);
 
   const start = async () => {
@@ -79,8 +81,9 @@ export function BatchPage() {
         item_ids: itemIds,
         source_dir: desktop ? sourceDir : null,
         target_dir: desktop ? targetDir : null,
-        encryption_key: encryptionKey || null,
+        encryption_key: (masking.style === 'labels' && encryptionKey) || null,
         note: noteForExport(note),
+        masking,
       });
       void persist(note);
       const final = await waitForJob(started.id, setJob);
@@ -186,6 +189,8 @@ export function BatchPage() {
           </Field>
         )}
       </div>
+
+      <MaskingChooser value={masking} onChange={setMasking} />
 
       <Body1Strong>{t('note.title')}</Body1Strong>
       <NoteEditor value={note} onChange={setNote} />

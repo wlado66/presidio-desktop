@@ -40,6 +40,7 @@ class AuditOut(BaseModel):
     filename: str | None
     counts: dict[str, int]
     success: bool
+    mode: str | None = None  # eksport: sposób anonimizacji (labels/blackout)
 
 
 class AuditPage(BaseModel):
@@ -65,6 +66,8 @@ def record(
     filename: str | None = None,
     counts: dict[str, int] | None = None,
     success: bool = True,
+    *,
+    mode: str | None = None,
 ) -> None:
     """Zapis wpisu. Błąd zapisu nie przerywa operacji użytkownika, ale trafia do logu."""
     try:
@@ -76,6 +79,7 @@ def record(
                     filename=filename,
                     counts=counts or {},
                     success=success,
+                    mode=mode,
                 )
             )
             session.commit()
@@ -92,6 +96,7 @@ def _out(e: AuditEntry) -> AuditOut:
         filename=e.filename,
         counts=e.counts,
         success=e.success,
+        mode=e.mode,
     )
 
 

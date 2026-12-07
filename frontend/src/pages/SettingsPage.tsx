@@ -1,8 +1,12 @@
 import {
   Button,
   Caption1,
+  Field,
   MessageBar,
   MessageBarBody,
+  Radio,
+  RadioGroup,
+  SpinButton,
   Spinner,
   Switch,
   Text,
@@ -12,10 +16,12 @@ import {
 import { ArrowSyncRegular } from '@fluentui/react-icons';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { MAX_BLOCK_LENGTH } from '../api/client';
+import { useMaskingOptions } from '../components/MaskingChooser';
 import { useAuth } from '../auth';
 import { useUpdates } from '../updates';
 
-/** Ustawienia. Na razie: aktualizacje (administrator). Język interfejsu jest w nagłówku. */
+/** Ustawienia: eksport (użytkownik), aktualizacje (administrator). Język jest w nagłówku. */
 export function SettingsPage() {
   const { t } = useTranslation();
   const { can } = useAuth();
@@ -23,8 +29,49 @@ export function SettingsPage() {
     <section style={{ display: 'grid', gap: 16, maxWidth: 820 }}>
       <Title2 as="h1">{t('nav.settings')}</Title2>
       <Text>{t('settings.language_hint')}</Text>
+      <MaskingSettings />
       {can('admin') ? <UpdateSettings /> : <Text>{t('settings.admin_only')}</Text>}
     </section>
+  );
+}
+
+/** Długość zacienienia w trybie „Czarne zacienienie” (ustawienie użytkownika). */
+function MaskingSettings() {
+  const { t } = useTranslation();
+  const { masking, setMasking } = useMaskingOptions();
+  const fixed = masking.block_length !== null;
+  return (
+    <div style={{ display: 'grid', gap: 8 }}>
+      <Title3 as="h2">{t('masking.settings_title')}</Title3>
+      <Field label={t('masking.length_label')}>
+        <RadioGroup
+          value={fixed ? 'fixed' : 'original'}
+          onChange={(_, d) =>
+            setMasking({ ...masking, block_length: d.value === 'fixed' ? 8 : null })
+          }
+        >
+          <Radio value="original" label={t('masking.length_original')} />
+          <Radio value="fixed" label={t('masking.length_fixed')} />
+        </RadioGroup>
+      </Field>
+      {fixed && (
+        <Field label={t('masking.length_count')}>
+          <SpinButton
+            min={1}
+            max={MAX_BLOCK_LENGTH}
+            value={masking.block_length}
+            onChange={(_, d) => {
+              const raw = d.value ?? Number(d.displayValue);
+              if (!Number.isFinite(raw)) return;
+              const n = Math.min(MAX_BLOCK_LENGTH, Math.max(1, Math.round(raw)));
+              setMasking({ ...masking, block_length: n });
+            }}
+            style={{ maxWidth: 120 }}
+          />
+        </Field>
+      )}
+      <Caption1>{t('masking.settings_hint')}</Caption1>
+    </div>
   );
 }
 

@@ -69,6 +69,30 @@ class ManualChange(BaseModel):
     counts: dict[str, int] = Field(default_factory=dict)  # typ danych → liczba zmian
 
 
+class MaskedEntry(BaseModel):
+    """Zacieniony fragment segmentu: położenie w oryginale i w eksporcie, typy i wartość.
+
+    Wartość jest daną osobową: zapisujemy ją wyłącznie w stan.json pliku roboczego (jak
+    tekst segmentów), nigdy w bazie, logach ani eksporcie.
+    """
+
+    start: int
+    end: int
+    masked_start: int
+    masked_end: int
+    entity_types: list[str]
+    value: str
+
+
+class MaskingMap(BaseModel):
+    """Mapowanie eksportu w trybie „Czarne zacienienie” (do odtworzenia z pliku roboczego)."""
+
+    export: str  # nazwa pliku eksportu w katalogu roboczym
+    created_at: datetime = Field(default_factory=lambda: now())
+    block_length: int | None = None
+    segments: dict[str, list[MaskedEntry]] = Field(default_factory=dict)  # id segmentu → wpisy
+
+
 class ExportInfo(BaseModel):
     filename: str
     created_at: datetime
@@ -80,6 +104,8 @@ class ExportInfo(BaseModel):
     # obraz: zaszyfrowane obszary do przywrócenia kluczem (ekran Deanonimizacja)
     key_file: str | None = None
     note_values: int = 0  # zanonimizowane wartości, które występują w treści przypisu
+    # sposób anonimizacji: etykiety (operatory profilu) albo czarne zacienienie
+    style: Literal["labels", "blackout"] = "labels"
 
 
 ItemStatus = Literal["new", "analyzing", "review", "error"]
@@ -104,6 +130,7 @@ class WorkItem(BaseModel):
     tables: TablesState | None = None  # ekran „Dane tabelaryczne”
     regions: list[Region] = Field(default_factory=list)  # ręczne prostokąty (PDF, obrazy)
     manual_log: list[ManualChange] = Field(default_factory=list)
+    masking_maps: list[MaskingMap] = Field(default_factory=list)  # eksporty z zacienieniem
 
 
 class WorkItemSummary(BaseModel):

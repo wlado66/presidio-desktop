@@ -213,6 +213,8 @@ export interface ExportInfo {
   note_values: number;
   /** Obraz: plik szyfrogramu obszarów do przywrócenia kluczem (Deanonimizacja). */
   key_file?: string | null;
+  /** Sposób anonimizacji: etykiety albo czarne zacienienie. */
+  style?: ExportStyle;
 }
 
 export interface WorkItemSummary {
@@ -313,6 +315,24 @@ export interface BatchRow {
 
 export type NoteBasis = 'privacy' | 'business' | 'statutory';
 
+/** Sposób anonimizacji przy eksporcie: etykiety (operatory profilu) albo czarne zacienienie. */
+export type ExportStyle = 'labels' | 'blackout';
+
+export interface MaskingOptions {
+  style: ExportStyle;
+  /** null: tyle znaków █, ile miał oryginał; liczba: zawsze tyle znaków. */
+  block_length: number | null;
+}
+
+export const DEFAULT_MASKING: MaskingOptions = { style: 'labels', block_length: null };
+export const MAX_BLOCK_LENGTH = 50;
+
+export const maskingApi = {
+  preferences: () => request<MaskingOptions>('/api/preferences/masking'),
+  savePreferences: (m: MaskingOptions) =>
+    request<MaskingOptions>('/api/preferences/masking', json('PUT', m)),
+};
+
 /** Przypis o wyłączeniu jawności (art. 8 ust. 5 UDIP) i przypis własny. */
 export interface NoteOptions {
   udip: boolean;
@@ -397,7 +417,12 @@ export const documentsApi = {
     ),
   export: (
     id: string,
-    opts: { encryptionKey?: string; targetDir?: string; note?: NoteOptions | null },
+    opts: {
+      encryptionKey?: string;
+      targetDir?: string;
+      note?: NoteOptions | null;
+      masking?: MaskingOptions;
+    },
   ) =>
     request<{ export: ExportInfo; download_url: string }>(
       `/api/documents/${id}/export`,
@@ -405,6 +430,7 @@ export const documentsApi = {
         encryption_key: opts.encryptionKey || null,
         target_dir: opts.targetDir ?? null,
         note: opts.note ?? null,
+        masking: opts.masking ?? DEFAULT_MASKING,
       }),
     ),
   job: (id: string) => request<Job>(`/api/jobs/${id}`),
@@ -415,6 +441,7 @@ export const documentsApi = {
     target_dir?: string | null;
     encryption_key?: string | null;
     note?: NoteOptions | null;
+    masking?: MaskingOptions;
   }) => request<Job>('/api/batch', json('POST', body)),
 };
 
@@ -689,6 +716,8 @@ export interface AuditEntry {
   filename: string | null;
   counts: Record<string, number>;
   success: boolean;
+  /** Eksport: sposób anonimizacji (labels/blackout). */
+  mode?: string | null;
 }
 
 export interface AuditStats {

@@ -24,6 +24,7 @@ from app.profiles import service as profiles
 from app.profiles.schemas import ProfileData
 from app.text.service import Detection
 from app.workspace import batch as batch_service
+from app.workspace.masking import MaskingOptions
 from app.workspace.models import ExportInfo, ManualAction, Region, WorkItem, WorkItemSummary
 from app.workspace.service import Workspace, WorkspaceError
 
@@ -112,6 +113,7 @@ class ExportRequest(BaseModel):
     encryption_key: str | None = None
     target_dir: str | None = None
     note: NoteOptions | None = None
+    masking: MaskingOptions = MaskingOptions()  # sposób anonimizacji (etykiety/zacienienie)
 
 
 class ExportResponse(BaseModel):
@@ -126,6 +128,7 @@ class BatchRequest(BaseModel):
     target_dir: str | None = None
     encryption_key: str | None = None
     note: NoteOptions | None = None
+    masking: MaskingOptions = MaskingOptions()
 
 
 def _note(opts: NoteOptions | None) -> list[str]:
@@ -343,13 +346,21 @@ def export_document(
             Path(req.target_dir) if req.target_dir else None,
             note,
             analyzer=engines[0],
+            options=req.masking,
         )
     except (WorkspaceError, UnsupportedFormatError) as exc:
         raise _err(exc) from exc
     counts = audit.count_types(
         d.entity_type for s in item.segments for d in s.detections if not d.excluded
     )
-    audit.record(request.app.state.db.sessionmaker, owner, "export_document", item.filename, counts)
+    audit.record(
+        request.app.state.db.sessionmaker,
+        owner,
+        "export_document",
+        item.filename,
+        counts,
+        mode=req.masking.style,
+    )
     return ExportResponse(
         export=info, download_url=f"/api/documents/{item_id}/exports/{info.filename}"
     )
@@ -408,7 +419,10 @@ def start_batch(
             target_dir=target_dir,
             encryption_key=req.encryption_key,
             note=note,
-            on_file=lambda name, counts, ok: audit.record(sm, owner, "batch", name, counts, ok),
+            options=req.masking,
+            on_file=lambda name, counts, ok: audit.record(
+                sm, owner, "batch", name, counts, ok, mode=req.masking.style
+            ),
         )
 
     sm = request.app.state.db.sessionmaker

@@ -13,11 +13,13 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_owner, get_session, get_user, require_admin
 from app.db.models import SavedFootnote, UserPreference
 from app.documents.footnote import NoteError, NoteOptions, render_note
+from app.workspace.masking import MaskingOptions
 
 router = APIRouter(prefix="/api", tags=["notes"])
 SessionDep = Annotated[Session, Depends(get_session)]
 OwnerDep = Annotated[str, Depends(get_owner)]
 NOTE_KEY = "note"
+MASKING_KEY = "masking"
 
 
 class FootnoteIn(BaseModel):
@@ -48,6 +50,26 @@ def put_note_preferences(opts: NoteOptions, session: SessionDep, owner: OwnerDep
     pref = session.get(UserPreference, (owner, NOTE_KEY))
     if pref is None:
         session.add(UserPreference(owner=owner, key=NOTE_KEY, value=opts.model_dump()))
+    else:
+        pref.value = opts.model_dump()
+    session.commit()
+    return opts
+
+
+@router.get("/preferences/masking", response_model=MaskingOptions)
+def get_masking_preferences(session: SessionDep, owner: OwnerDep) -> MaskingOptions:
+    """Sposób anonimizacji przy eksporcie (domyślnie etykiety) i długość zacienienia."""
+    pref = session.get(UserPreference, (owner, MASKING_KEY))
+    return MaskingOptions.model_validate(pref.value) if pref else MaskingOptions()
+
+
+@router.put("/preferences/masking", response_model=MaskingOptions)
+def put_masking_preferences(
+    opts: MaskingOptions, session: SessionDep, owner: OwnerDep
+) -> MaskingOptions:
+    pref = session.get(UserPreference, (owner, MASKING_KEY))
+    if pref is None:
+        session.add(UserPreference(owner=owner, key=MASKING_KEY, value=opts.model_dump()))
     else:
         pref.value = opts.model_dump()
     session.commit()

@@ -5,10 +5,14 @@ i polach tekstowych. Zamiana tekstu zachowuje formatowanie: nowy tekst trafia do
 fragmentu (w:r) objętego zmianą, a pozostałe fragmenty w tym zakresie są czyszczone.
 Śledzone zmiany są akceptowane, a autorzy komentarzy i metadane usuwane, bo też
 zawierają dane osobowe.
+
+Tryb „Czarne zacienienie”: znaki „█” trafiają do osobnych fragmentów (w:r) z czarnym
+cieniowaniem (w:shd fill=000000) i czarną czcionką; reszta tekstu zachowuje formatowanie.
 """
 
 from __future__ import annotations
 
+import copy
 import difflib
 import re
 from collections.abc import Iterator
@@ -18,12 +22,13 @@ from typing import Any
 
 import docx
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt
 from lxml import etree
 
 from app.documents.archive_limits import check_office_package
-from app.documents.base import DocumentHandler, Segment
+from app.documents.base import BLOCK, Box, DocumentHandler, Segment, Span
 
 _PART_RE = re.compile(r"^/word/(document|header\d*|footer\d*|comments|footnotes|endnotes)\.xml$")
 _PART_LABELS = {
@@ -36,6 +41,14 @@ _PART_LABELS = {
 }
 W_P, W_T, W_TAB, W_BR, W_CR = qn("w:p"), qn("w:t"), qn("w:tab"), qn("w:br"), qn("w:cr")
 W_TBL = qn("w:tbl")
+W_R, W_RPR = qn("w:r"), qn("w:rPr")
+# Kolejność elementów w:rPr wg schematu (Word odrzuca pliki z inną kolejnością).
+_RPR_ORDER = (
+    "rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint "
+    "noProof snapToGrid vanish webHidden color spacing w kern position sz szCs highlight u "
+    "effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath"
+).split()
+_BLOCKS = re.compile(f"({BLOCK}+)")
 _XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 
 
@@ -193,6 +206,81 @@ def _apply(paragraph: Any, new: str) -> None:
         _apply_span(_own_pieces(paragraph), i1, i2, new[j1:j2])
 
 
+def _set_rpr(rpr: Any, name: str, attrs: dict[str, str]) -> None:
+    """Ustawia element właściwości fragmentu w miejscu zgodnym z kolejnością schematu."""
+    tag = qn(f"w:{name}")
+    for old in rpr.findall(tag):
+        rpr.remove(old)
+    el = OxmlElement(f"w:{name}")
+    for key, value in attrs.items():
+        el.set(qn(f"w:{key}"), value)
+    rank = _RPR_ORDER.index(name)
+    for i, child in enumerate(rpr):
+        local = etree.QName(child).localname
+        if local not in _RPR_ORDER or _RPR_ORDER.index(local) > rank:
+            rpr.insert(i, el)
+            return
+    rpr.append(el)
+
+
+def _new_run(template: Any, shaded: bool) -> Any:
+    """Pusty fragment z właściwościami `template` (kopia); zacieniony: czarne tło i czcionka."""
+    run = OxmlElement("w:r")
+    for key, value in template.attrib.items():
+        run.set(key, value)
+    old = template.find(W_RPR)
+    rpr = copy.deepcopy(old) if old is not None else None
+    if shaded:
+        if rpr is None:
+            rpr = OxmlElement("w:rPr")
+        for name in ("highlight", "vanish"):
+            for el in rpr.findall(qn(f"w:{name}")):
+                rpr.remove(el)
+        _set_rpr(rpr, "color", {"val": "000000"})
+        _set_rpr(rpr, "shd", {"val": "clear", "color": "auto", "fill": "000000"})
+    if rpr is not None:
+        run.append(rpr)
+    return run
+
+
+def _split_run(run: Any) -> list[Any]:
+    """Nowe fragmenty w miejsce `run`: ciągi „█” osobno (zacienione), reszta bez zmian."""
+    pieces: list[tuple[bool, Any]] = []  # (zacieniony, nowy fragment)
+
+    def target(shaded: bool) -> Any:
+        if not pieces or pieces[-1][0] != shaded:
+            pieces.append((shaded, _new_run(run, shaded)))
+        return pieces[-1][1]
+
+    for child in list(run):
+        if child.tag == W_RPR:
+            continue
+        if child.tag == W_T and BLOCK in (child.text or ""):
+            for part in _BLOCKS.split(child.text or ""):
+                if not part:
+                    continue
+                t = OxmlElement("w:t")
+                t.text = part
+                t.set(_XML_SPACE, "preserve")
+                target(part[0] == BLOCK).append(t)
+        else:
+            target(False).append(child)
+    return [new for _, new in pieces]
+
+
+def _shade_blocks(root: Any) -> None:
+    """Dzieli fragmenty (w:r) zawierające „█” tak, by zacienienie miało własny fragment
+    z czarnym cieniowaniem i czcionką. Inne elementy fragmentu zostają w kolejności."""
+    for run in list(root.iter(W_R)):
+        if not any(BLOCK in (t.text or "") for t in run.findall(W_T)):
+            continue
+        parent = run.getparent()
+        index = parent.index(run)
+        for offset, new in enumerate(_split_run(run)):
+            parent.insert(index + offset, new)
+        parent.remove(run)
+
+
 def _scrub_metadata(document: Any, parts: list[_XmlPart]) -> None:
     props = document.core_properties
     for name in (
@@ -244,11 +332,31 @@ class DocxHandler(DocumentHandler):
         return segments
 
     def write(self, source: Path, target: Path, replacements: dict[str, str]) -> None:
+        self._write(source, target, replacements, blackout=False)
+
+    def write_spans(
+        self,
+        source: Path,
+        target: Path,
+        replacements: dict[str, str],
+        spans: dict[str, list[Span]],
+        regions: dict[int, list[Box]] | None = None,
+        *,
+        blackout: bool = False,
+    ) -> dict[str, str]:
+        self._write(source, target, replacements, blackout=blackout)
+        return {}
+
+    def _write(
+        self, source: Path, target: Path, replacements: dict[str, str], *, blackout: bool
+    ) -> None:
         document, parts = self._open(source)
         for part in parts:
             for seg_id, _, paragraph, _ in _iter_paragraphs(part):
                 if seg_id in replacements:
                     _apply(paragraph, replacements[seg_id])
+            if blackout:
+                _shade_blocks(part.root)
         _scrub_metadata(document, parts)
         for part in parts:
             part.save()

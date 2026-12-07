@@ -26,6 +26,11 @@ export function ExportChecks({ info }: { info: ExportInfo }) {
           ? t('documents.no_leaks')
           : t('documents.leaks', { count: info.leaked_values })}
       </Caption1>
+      {info.style === 'blackout' && (
+        <Caption1 className={styles.ok}>
+          <CheckmarkCircleRegular /> {t('masking.exported_blackout')}
+        </Caption1>
+      )}
       {info.note_added && (
         <Caption1 className={info.note_values ? styles.warn : styles.ok}>
           {info.note_values ? <WarningRegular /> : <CheckmarkCircleRegular />}{' '}

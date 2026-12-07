@@ -280,6 +280,8 @@ class PdfHandler(DocumentHandler):
         replacements: dict[str, str],
         spans: dict[str, list[Span]],
         regions: dict[int, list[Box]] | None = None,
+        *,
+        blackout: bool = False,
     ) -> dict[str, str]:
         """Każda strona skanu dostaje warstwę tekstu z OCR, także strona bez redakcji.
 
@@ -290,6 +292,9 @@ class PdfHandler(DocumentHandler):
         Zwraca tekst warstwy OCR stron skanu bez redakcji (id segmentu → tekst), żeby
         eksport mógł sprawdzić, czy nie ma w nim danych pominiętych w przeglądzie.
         Strony z warstwą tekstu (także w PDF mieszanym) nie przechodzą ponownie OCR.
+
+        `blackout` (tryb „Czarne zacienienie”): pola redakcji są czarne bez etykiety typu;
+        tekst pod nimi i tak jest trwale usuwany (apply_redactions).
         """
         unredacted: dict[str, str] = {}
         with self._open(source) as doc:
@@ -315,7 +320,7 @@ class PdfHandler(DocumentHandler):
                         for i, rect in enumerate(_line_rects(info.chars, start, end)):
                             page.add_redact_annot(
                                 rect,
-                                text=label if i == 0 else None,
+                                text=label if i == 0 and not blackout else None,
                                 fontname="helv",
                                 fontsize=min(8.0, max(rect.height * 0.7, 4.0)),
                                 fill=FILL,
