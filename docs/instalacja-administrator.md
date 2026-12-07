@@ -75,6 +75,12 @@ automatyczna aktualizacja w aplikacji. Wersje według semver (`MAJOR.MINOR.PATCH
 6. Sprawdź wydanie na stronie Releases. Wydania oznaczone jako „pre-release” i szkice nie są
    proponowane do aktualizacji.
 
+Publikuje wyłącznie workflow „Wydanie”. Workflow „Instalator” uruchamia się przy tagu tylko jako
+dodatkowy test (paczka z samym modelem polskim) i niczego nie publikuje. Jeśli publikacja się nie
+powiodła albo trzeba podmienić pliki istniejącego wydania, uruchom „Wydanie” ręcznie (Actions →
+Wydanie → Run workflow) z polem `tag`, np. `v1.3.0`: workflow zbuduje instalator z tego tagu,
+podmieni pliki `.exe` i `.sha256` oraz ustawi opis z `CHANGELOG.md`.
+
 Nazw plików nie zmieniaj ręcznie: aplikacja szuka instalatora `Anonimizator-<wersja>-instalator.exe`
 z wersją równą tagowi i pliku `<nazwa instalatora>.sha256` obok niego. Wydanie bez pliku `.sha256`
 nie zostanie zainstalowane.
