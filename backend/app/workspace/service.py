@@ -32,11 +32,13 @@ from app.documents.pdf_redact import PdfHandler
 from app.documents.registry import handler_for
 from app.profiles.schemas import ProfileData
 from app.text import service as text_service
-from app.workspace import files
+from app.workspace import files, masking
+from app.workspace.masking import MaskingOptions
 from app.workspace.models import (
     ExportInfo,
     ManualAction,
     ManualChange,
+    MaskingMap,
     Region,
     SegmentState,
     WorkItem,
@@ -457,11 +459,20 @@ class Workspace:
         note: list[str] | None = None,
         *,
         analyzer: AnalyzerEngine,
+        options: MaskingOptions | None = None,
     ) -> tuple[WorkItem, ExportInfo, Path]:
-        """analyzer: kontrola warstwy OCR dodanej do stron skanu bez redakcji."""
+        """analyzer: kontrola warstwy OCR dodanej do stron skanu bez redakcji.
+
+        options: sposób anonimizacji. „Czarne zacienienie” zastępuje zaznaczone wykrycia
+        znakami „█” zamiast operatorów profilu (poza typami z operatorem „keep”); mapowanie
+        zacienionych wartości zostaje w stanie pliku roboczego.
+        """
         item = self.get(item_id, owner)
         copy = self.copy_path(item)
         handler = handler_for(copy)
+        options = options or MaskingOptions()
+        blackout = options.style == "blackout"
+        masking_map = MaskingMap(export="", block_length=options.block_length)
 
         replacements: dict[str, str] = {}
         spans: dict[str, list[Span]] = {}
@@ -473,15 +484,36 @@ class Workspace:
             op = profile.operators.get(entity, profile.default_operator)
             return op.type == "encrypt"
 
+        def kept(entity: str) -> bool:
+            return entity in keep_types or (default_keep and entity not in profile.operators)
+
         # Obrazy i PDF: obszary typów z operatorem „encrypt” da się przywrócić kluczem
         # (plik szyfrogramu obok eksportu); pozostałe są zakryte nieodwracalnie.
-        reversible = isinstance(handler, (ImageHandler, PdfHandler)) and bool(encryption_key)
+        # Zacienienie nie używa operatorów, więc nie ma czego przywracać kluczem.
+        reversible = (
+            not blackout
+            and isinstance(handler, (ImageHandler, PdfHandler))
+            and bool(encryption_key)
+        )
         rev_spans: dict[str, list[Span]] = {}
         cov_spans: dict[str, list[Span]] = {}
         for segment in item.segments:
             # tylko wykrycia zaznaczone w przeglądzie (z ręcznymi dodatkami)
             selected = text_service.active(segment.detections)
             if not selected:
+                continue
+            for d in selected:
+                if not kept(d.entity_type):
+                    protected.add(segment.text[d.start : d.end])
+            if blackout:
+                hidden = [d for d in selected if not kept(d.entity_type)]
+                if hidden:
+                    new_text, seg_spans, entries = masking.blackout(
+                        segment.text, hidden, options.block_length
+                    )
+                    replacements[segment.id] = new_text
+                    spans[segment.id] = seg_spans
+                    masking_map.segments[segment.id] = entries
                 continue
             try:
                 result = text_service.anonymize(
@@ -499,12 +531,6 @@ class Workspace:
                     rev = all(encrypted(d.entity_type) for d in inside)
                     side = rev_spans if rev else cov_spans
                     side.setdefault(segment.id, []).append((a, b, label))
-            for d in selected:
-                kept = d.entity_type in keep_types or (
-                    default_keep and d.entity_type not in profile.operators
-                )
-                if not kept:
-                    protected.add(segment.text[d.start : d.end])
 
         name = files.export_name(item.filename)
         suffix = handler.export_suffix(copy)
@@ -522,7 +548,9 @@ class Workspace:
         sealed = reversible and (any(rev_spans.values()) or any(rev_regions.values()))
 
         def write(local: Path) -> set[str]:
-            layers = handler.write_spans(copy, local, replacements, spans, regions)
+            layers = handler.write_spans(
+                copy, local, replacements, spans, regions, blackout=blackout
+            )
             found = self._review_ocr_layers(item, layers, analyzer, profile) if layers else 0
             if found:
                 local.unlink(missing_ok=True)  # nie wydajemy eksportu z nieprzejrzanym tekstem
@@ -541,7 +569,16 @@ class Workspace:
                 f.write(data)
             return [sidecar]
 
-        return self._export_with(item, name, write, target_dir, note, seal)
+        return self._export_with(
+            item,
+            name,
+            write,
+            target_dir,
+            note,
+            seal,
+            style=options.style,
+            masking_map=masking_map if blackout else None,
+        )
 
     def _review_ocr_layers(
         self,
@@ -598,8 +635,14 @@ class Workspace:
         target_dir: Path | None,
         note: list[str] | None,
         seal: Callable[[Path], list[Path]] | None = None,
+        *,
+        style: masking.ExportStyle = "labels",
+        masking_map: MaskingMap | None = None,
     ) -> tuple[WorkItem, ExportInfo, Path]:
-        """seal(eksport): pliki dopisywane obok gotowego eksportu (szyfrogram obrazu, PDF)."""
+        """seal(eksport): pliki dopisywane obok gotowego eksportu (szyfrogram obrazu, PDF).
+
+        masking_map: mapowanie zacienienia zapisywane w stan.json (nie w eksporcie).
+        """
         copy = self.copy_path(item)
         handler = handler_for(copy)
         out_dir = self.export_dir(item)
@@ -644,10 +687,14 @@ class Workspace:
             note_file=note_path.name if note_path else None,
             key_file=extras[0].name if extras else None,
             note_values=note_values,
+            style=style,
         )
         with self.lock(item.id):
             fresh = self.get(item.id, item.owner)
             fresh.exports.append(info)
+            if masking_map is not None:
+                masking_map.export = local.name
+                fresh.masking_maps.append(masking_map)
             self.save(fresh)
         return fresh, info, local
 

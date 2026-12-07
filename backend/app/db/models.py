@@ -95,6 +95,8 @@ class AuditEntry(Base):
     filename: Mapped[str | None] = mapped_column(String(260), nullable=True)
     counts: Mapped[dict[str, int]] = mapped_column(JSON, default=dict)
     success: Mapped[bool] = mapped_column(Boolean, default=True)
+    # eksport: sposób anonimizacji („labels” – etykiety, „blackout” – czarne zacienienie)
+    mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
 
 class CustomRecognizer(Base):

@@ -19,6 +19,7 @@ from app.documents.registry import SUPPORTED_EXTENSIONS
 from app.jobs.queue import JobContext
 from app.profiles.schemas import ProfileData
 from app.workspace import files
+from app.workspace.masking import MaskingOptions
 from app.workspace.service import UnreviewedDetectionsError, Workspace, WorkspaceError
 
 REPORT_NAME = "raport_anonimizacji.csv"
@@ -60,6 +61,7 @@ def run_batch(
     target_dir: Path | None,
     encryption_key: str | None,
     note: list[str] | None = None,
+    options: MaskingOptions | None = None,
     on_file: Callable[[str, dict[str, int], bool], None] | None = None,
 ) -> dict[str, Any]:
     """on_file(nazwa, liczby wykryć wg typu, sukces) – np. wpis do dziennika audytu."""
@@ -102,6 +104,7 @@ def run_batch(
                 target_dir,
                 note,
                 analyzer=analyzer,
+                options=options,
             )
             exported.append(local)
             if info.note_file:

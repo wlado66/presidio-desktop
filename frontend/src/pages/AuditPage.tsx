@@ -174,7 +174,8 @@ export function AuditPage() {
                 <TableCell>{new Date(e.at).toLocaleString(i18n.language)}</TableCell>
                 <TableCell>{e.user}</TableCell>
                 <TableCell>
-                  {opLabel(e.operation)}{' '}
+                  {opLabel(e.operation)}
+                  {e.mode && ` (${t(`masking.mode_${e.mode}`, { defaultValue: e.mode })})`}{' '}
                   {!e.success && (
                     <Badge color="danger" appearance="tint">
                       {t('audit.failed')}

@@ -37,6 +37,7 @@ import {
   type WorkItemSummary,
 } from '../api/client';
 import { DetectionTable, type DetectionRow } from '../components/DetectionTable';
+import { MaskingChooser, useMaskingOptions } from '../components/MaskingChooser';
 import { NoteEditor, noteForExport, useNoteOptions } from '../components/NoteEditor';
 import { PageRegions } from '../components/PageRegions';
 import { ReviewMenu, type MenuTarget } from '../components/ReviewMenu';
@@ -107,6 +108,7 @@ export function DocumentsPage() {
   const [menu, setMenu] = useState<{ segmentId: string; target: MenuTarget } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const { note, setNote, persist } = useNoteOptions();
+  const { masking, setMasking } = useMaskingOptions();
   const fileInput = useRef<HTMLInputElement>(null);
 
   const fail = useCallback(
@@ -266,9 +268,10 @@ export function DocumentsPage() {
     try {
       await saves.current; // eksport dopiero po zapisaniu wyboru z przeglądu
       const resp = await documentsApi.export(item.id, {
-        encryptionKey,
+        encryptionKey: masking.style === 'labels' ? encryptionKey : undefined,
         targetDir,
         note: noteForExport(note),
+        masking,
       });
       void persist(note);
       setLastExport({ info: resp.export, url: resp.download_url });
@@ -311,7 +314,8 @@ export function DocumentsPage() {
     return { segmentId: item?.segments[segIndex]?.id ?? '', index };
   };
   const visibleSegments = showAll ? (item?.segments ?? []) : withDetections;
-  const needsKey = profile ? usesEncryption(profile) : false;
+  // Zacienienie nie używa operatorów profilu, więc nie potrzebuje klucza szyfrowania.
+  const needsKey = profile && masking.style === 'labels' ? usesEncryption(profile) : false;
   const extensions = info?.extensions.join(', ') ?? '.docx, .xlsx, .txt, .csv';
 
   return (
@@ -446,6 +450,8 @@ export function DocumentsPage() {
                 {busy === 'export' ? t('documents.exporting') : t('documents.export_button')}
               </Button>
             </div>
+
+            <MaskingChooser value={masking} onChange={setMasking} />
 
             <Body1Strong>{t('note.title')}</Body1Strong>
             <NoteEditor value={note} onChange={setNote} />

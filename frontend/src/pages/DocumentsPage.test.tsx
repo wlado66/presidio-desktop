@@ -322,3 +322,26 @@ test('eksport wysyła przypis o wyłączeniu jawności i pokazuje uwagi do pliku
     custom_text: 'Oświadczenie majątkowe',
   });
 });
+
+test('sposób anonimizacji: wybór czarnego zacienienia jest zapamiętany i wysłany w eksporcie', async () => {
+  const fetchMock = setup({
+    'GET /api/preferences/masking': () => ({ style: 'labels', block_length: null }),
+    'PUT /api/preferences/masking': (_u, i) => JSON.parse(String(i?.body)),
+  });
+  render(<DocumentsPage />);
+  fireEvent.click(await screen.findByRole('button', { name: /umowa\.docx/ }));
+  const labels = await screen.findByRole('radio', { name: /Etykiety/ });
+  await waitFor(() => expect(labels).toBeChecked());
+  fireEvent.click(screen.getByRole('radio', { name: /Czarne zacienienie/ }));
+  expect(await screen.findByText(/znakami █ na czarnym tle/)).toBeInTheDocument();
+  await waitFor(() =>
+    expect(lastBody(fetchMock, '/api/preferences/masking')).toEqual({
+      style: 'blackout',
+      block_length: null,
+    }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Eksportuj zanonimizowany plik' }));
+  await waitFor(() =>
+    expect(lastBody(fetchMock, '/export', 'POST')?.masking.style).toBe('blackout'),
+  );
+});

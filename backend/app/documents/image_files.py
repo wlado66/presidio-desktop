@@ -151,7 +151,10 @@ class ImageHandler(DocumentHandler):
         replacements: dict[str, str],
         spans: dict[str, list[Span]],
         regions: dict[int, list[Box]] | None = None,
+        *,
+        blackout: bool = False,
     ) -> dict[str, str]:
+        # Obraz zawsze jest zamalowany na czarno (także w trybie etykiet), bez warstwy tekstu.
         frames = _frames(source)
         out = [
             _redact(frame, spans.get(f"f{n}", []), (regions or {}).get(n, []))

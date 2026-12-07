@@ -89,6 +89,7 @@ export async function mockDocumentsApi(page: Page) {
       custom_text: '',
     },
     '/api/footnotes': [],
+    '/api/preferences/masking': { style: 'labels', block_length: null },
     '/api/permissions': { permissions: [] },
   };
 

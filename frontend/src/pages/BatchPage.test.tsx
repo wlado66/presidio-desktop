@@ -10,6 +10,7 @@ test('przeglądarka: wgrywa pliki, uruchamia wsad i pokazuje raport z ZIP', asyn
   const fetchMock = mockApi({
     'POST /api/documents/upload': () => [{ id: 'a1' }, { id: 'b2' }],
     'POST /api/batch': () => ({ id: 'job1', status: 'queued', progress: 0, total: 2 }),
+    'GET /api/preferences/masking': () => ({ style: 'blackout', block_length: 8 }),
     'GET /api/jobs/job1': () => ({
       id: 'job1',
       kind: 'batch',
@@ -49,6 +50,9 @@ test('przeglądarka: wgrywa pliki, uruchamia wsad i pokazuje raport z ZIP', asyn
     }),
   });
   render(<BatchPage />);
+  await waitFor(() =>
+    expect(screen.getByRole('radio', { name: /Czarne zacienienie/ })).toBeChecked(),
+  );
   const input = screen.getByLabelText('Wybierz pliki') as HTMLInputElement;
   fireEvent.change(input, {
     target: { files: [new File(['x'], 'a.docx'), new File(['y'], 'b.txt')] },
@@ -60,5 +64,7 @@ test('przeglądarka: wgrywa pliki, uruchamia wsad i pokazuje raport z ZIP', asyn
   expect(screen.getByText('do sprawdzenia')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Pobierz wyniki (ZIP)' })).toBeInTheDocument();
   const batchCall = fetchMock.mock.calls.find(([u]) => String(u) === '/api/batch');
-  expect(JSON.parse(String(batchCall![1]!.body)).item_ids).toEqual(['a1', 'b2']);
+  const body = JSON.parse(String(batchCall![1]!.body));
+  expect(body.item_ids).toEqual(['a1', 'b2']);
+  expect(body.masking).toEqual({ style: 'blackout', block_length: 8 }); // z ustawień użytkownika
 });

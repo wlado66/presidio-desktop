@@ -262,6 +262,8 @@ class ZipHandler(DocumentHandler):
         replacements: dict[str, str],
         spans: dict[str, list[Span]],
         regions: dict[int, list[Box]] | None = None,  # archiwum nie ma podglądu stron
+        *,
+        blackout: bool = False,
     ) -> dict[str, str]:
         layers: dict[str, str] = {}
 
@@ -277,7 +279,7 @@ class ZipHandler(DocumentHandler):
             inner_spans = {k[len(prefix) :]: v for k, v in spans.items() if k.startswith(prefix)}
             if inner_spans or not inner:
                 # bez zmian też przez write_spans: PDF zwraca warstwy OCR stron skanu
-                added = handler.write_spans(src, dst, inner, inner_spans)
+                added = handler.write_spans(src, dst, inner, inner_spans, blackout=blackout)
                 layers.update({prefix + k: v for k, v in added.items()})
             else:
                 handler.write(src, dst, inner)  # zawsze: czyści też metadane

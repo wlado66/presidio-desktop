@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 Span = tuple[int, int, str]  # [początek, koniec) w tekście segmentu + tekst zastępczy
+BLOCK = "█"  # znak zacienienia (tryb „Czarne zacienienie”)
 Box = tuple[float, float, float, float]  # x0, y0, x1, y1 jako ułamki szerokości/wysokości strony
 
 
@@ -74,8 +75,13 @@ class DocumentHandler(ABC):
         replacements: dict[str, str],
         spans: dict[str, list[Span]],
         regions: dict[int, list[Box]] | None = None,
+        *,
+        blackout: bool = False,
     ) -> dict[str, str]:
         """Zapis, gdy znane są dokładne zakresy wykryć (początek, koniec, tekst zastępczy).
+
+        `blackout`: tryb „Czarne zacienienie” – tekst zastępczy to znaki „█”; formaty
+        z formatowaniem nadają im czarne tło (DOCX, XLSX), PDF zakrywa pola bez etykiet.
 
         Formaty z redakcją (PDF, obrazy) zakrywają dokładnie te zakresy oraz ręcznie
         zaznaczone prostokąty `regions` (numer strony → ramki); pozostałe formaty używają
