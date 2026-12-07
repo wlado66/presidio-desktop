@@ -2,7 +2,8 @@ name: Instalator
 
 # Buduje instalator Windows i sprawdza go cichą instalacją. Pobieranie Pythona, modeli i Tesseracta
 # odbywa się tylko tutaj (przy budowaniu); zainstalowana aplikacja działa offline.
-# Tag v* (np. v1.2.2): instalator trafia jako asset do GitHub Release tego tagu.
+# Tag v* (np. v1.2.2): tylko testy tej wersji (paczka testowa: model polski, szybka kompresja).
+# Wydanie z pełnym instalatorem (PL i EN) publikuje wyłącznie workflow „Wydanie” (release.yml).
 # Ręczne uruchomienie: instalator jako artefakt przechowywany 1 dzień.
 # Pull request ze zmianami instalatora: tylko budowanie i testy, bez artefaktu i bez publikacji.
 on:
@@ -29,9 +30,6 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
-    # Zapis potrzebny tylko do publikacji assetów w Release.
-    permissions:
-      contents: write
     timeout-minutes: 90
     defaults:
       run:
@@ -141,22 +139,6 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Deinstalacja: kod $($p.ExitCode)" }
           # Deinstalacja też nie usuwa danych użytkownika.
           if (-not (Test-Path "$env:LOCALAPPDATA\Anonimizator\anonimizator.db")) { throw "Deinstalacja usunęła dane użytkownika" }
-
-      - name: Publikacja w GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $tag = $env:GITHUB_REF_NAME
-          $files = Get-ChildItem installer/build/wynik -File | Where-Object { $_.Extension -in ".exe", ".sha256" } | ForEach-Object FullName
-          if (-not $files) { throw "Brak plików instalatora do publikacji" }
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --verify-tag --title $tag --generate-notes
-            if ($LASTEXITCODE -ne 0) { throw "Nie udało się utworzyć Release $tag" }
-          }
-          gh release upload $tag @files --clobber
-          if ($LASTEXITCODE -ne 0) { throw "Nie udało się wysłać plików do Release $tag" }
 
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'

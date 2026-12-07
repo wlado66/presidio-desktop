@@ -5,15 +5,23 @@ name: Wydanie
 # i publikuje wydanie GitHub (tytuł = tag, opis z CHANGELOG.md) z instalatorem i plikiem .sha256.
 # Aplikacja pobiera z wydania oba pliki i przed uruchomieniem instalatora porównuje sumę.
 # Instrukcja: docs/instalacja-administrator.md, sekcja „Wydanie nowej wersji”.
+# To jedyny workflow, który publikuje wydania (Instalator przy tagu tylko testuje paczkę).
+# Ręczne uruchomienie z podanym tagiem ponownie buduje i publikuje istniejące wydanie
+# (podmienia pliki i opis), np. gdy publikacja się nie powiodła.
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag istniejącego wydania do ponownej publikacji, np. v1.3.0"
+        required: true
 
 permissions:
   contents: write
 
 concurrency:
-  group: wydanie-${{ github.ref }}
+  group: wydanie-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -23,13 +31,18 @@ jobs:
     defaults:
       run:
         shell: pwsh
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          persist-credentials: false
 
       - name: Wersja z tagu zgodna z pyproject.toml i aplikacją
         id: version
         run: |
-          $tag = "${{ github.ref_name }}"
+          $tag = $env:TAG
           if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Tag $tag nie ma postaci vX.Y.Z" }
           $version = $Matches[1]
           $project = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
@@ -95,7 +108,9 @@ jobs:
       - name: Budowanie pełnego instalatora
         run: ./installer/build.ps1
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          # Stały adres Tesseracta z sumą (jak w installer.yml): bez zapytania do API GitHub.
+          TESSERACT_URL: https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe
+          TESSERACT_SHA256: C885FFF6998E0608BA4BB8AB51436E1C6775C2BAFC2559A19B423E18678B60C9
 
       - name: Suma SHA-256
         id: files
@@ -124,9 +139,19 @@ jobs:
       - name: Publikacja wydania
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           $installer = "${{ steps.files.outputs.installer }}"
-          gh release create "${{ github.ref_name }}" $installer "$installer.sha256" `
-            --verify-tag `
-            --title "${{ github.ref_name }}" `
-            --notes-file "${{ steps.notes.outputs.file }}"
+          $notes = "${{ steps.notes.outputs.file }}"
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            # Wydanie już istnieje (ponowna publikacja): opis z CHANGELOG, pliki podmienione.
+            gh release edit $env:TAG --title $env:TAG --notes-file $notes
+            if ($LASTEXITCODE -ne 0) { throw "Nie udało się zmienić opisu wydania $env:TAG" }
+            gh release upload $env:TAG $installer "$installer.sha256" --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Nie udało się wysłać plików do wydania $env:TAG" }
+          } else {
+            gh release create $env:TAG $installer "$installer.sha256" `
+              --verify-tag --title $env:TAG --notes-file $notes
+            if ($LASTEXITCODE -ne 0) { throw "Nie udało się utworzyć wydania $env:TAG" }
+          }
