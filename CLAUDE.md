@@ -1,8 +1,5 @@
 # Presidio Desktop – instrukcja dla Claude Code
 
-Ten plik połóż w katalogu głównym nowego repozytorium jako `CLAUDE.md`. Claude Code czyta go na starcie każdej sesji.
-Założenia oznaczone **[Z]** potwierdź lub popraw przed startem.
-
 ## Decyzje potwierdzone przez właściciela (28.11.2026)
 - Interfejs: **polski domyślny**, angielski do wyboru w ustawieniach.
 - Priorytetowe dane: **DOCX, PDF (tekstowe i skany), Excel, obrazy**.
@@ -34,17 +31,6 @@ analyzer, anonymizer, image-redactor, structured. Dwa tryby z jednego instalator
 - Usługa Windows: WinSW. Instalator: Inno Setup (skrypt w `installer/`), przenośny Python w paczce.
 - Testy: pytest (backend), Vitest + Testing Library (frontend), Playwright (e2e). Lint: ruff, mypy, eslint, prettier.
 
-## Struktura repozytorium
-```
-backend/app/        api/ (routery), core/ (config, security), engines/ (wrappery Presidio),
-                    documents/ (ekstrakcja i składanie plików), recognizers/pl/, jobs/, db/
-backend/tests/
-frontend/src/       pages/, components/, api/ (klient generowany z OpenAPI), i18n/{pl,en}.json
-desktop/            launcher pywebview + tray
-installer/          Inno Setup, WinSW xml, skrypty budowania
-docs/               instrukcja użytkownika (PL)
-```
-
 ## Zasady pracy
 - Jeden silnik `AnalyzerEngine` na proces roboczy, ładowany raz przy starcie (modele są ciężkie). Ładowanie leniwe z ekranem „Uruchamianie silnika…”.
 - Każda funkcja Presidio musi mieć odpowiednik w UI; parametry z `AnalyzerEngine.analyze` (entities, score_threshold, context, allow_list + allow_list_match, ad_hoc_recognizers, return_decision_process, regex_flags) są dostępne w profilach.
@@ -61,11 +47,6 @@ docs/               instrukcja użytkownika (PL)
 - Wszystkie teksty UI przez i18n, żadnych napisów na sztywno.
 - Przed każdym commitem: `uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest` oraz `npm run lint && npm test` w `frontend/`.
 - Pytaj przed: zmianą stosu, dodaniem zależności z licencją copyleft, wysłaniem danych do jakiejkolwiek usługi zewnętrznej.
-
-## Polskie rozpoznawacze (backend/app/recognizers/pl/)
-Presidio ma dla PL tylko PESEL. Dopisz `PatternRecognizer`y z walidacją sum kontrolnych i słowami kontekstowymi:
-NIP, REGON (9 i 14), numer dowodu osobistego, paszport, KRS, NRB/IBAN PL, telefon PL, kod pocztowy, nr rejestracyjny pojazdu, prawo jazdy.
-Każdy z testami: poprawne, błędna suma kontrolna, kontekst podnoszący wynik.
 
 ## Pliki: oryginał, plik roboczy, eksport (decyzja właściciela 28.11.2026)
 Dotyczy wszystkich etapów z plikami (dokumenty, PDF, obrazy, tabele, wsadowo).
