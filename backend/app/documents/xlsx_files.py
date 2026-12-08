@@ -1,8 +1,8 @@
 """XLSX: komórki tekstowe i liczbowe (np. PESEL zapisany jako liczba), komentarze, nazwy arkuszy.
 
-Tryb „Czarne zacienienie”: komórka zacieniona w całości dostaje czarne wypełnienie
-i czarną czcionkę; przy zacienieniu fragmentu znaki „█” mają czarną czcionkę (Excel nie
-ma tła dla fragmentu tekstu komórki).
+Tryb „Czarne zacienienie”: maska to spacje niełamiące (U+00A0), a komórka z maską dostaje
+czarne wypełnienie. Excel nie ma tła dla fragmentu tekstu komórki, więc przy zacienieniu
+fragmentu pozostały tekst komórki ma białą czcionkę (czytelny na czarnym tle).
 """
 
 from __future__ import annotations
@@ -13,16 +13,14 @@ from pathlib import Path
 from typing import Any
 
 import openpyxl
-from openpyxl.cell.rich_text import CellRichText, TextBlock
-from openpyxl.cell.text import InlineFont
 from openpyxl.comments import Comment
 from openpyxl.styles import PatternFill
 
 from app.documents.archive_limits import check_office_package
-from app.documents.base import BLOCK, Box, DocumentHandler, Segment, Span
+from app.documents.base import MARK, Box, DocumentHandler, Segment, Span, unmark
 
 BLACK = "FF000000"
-_BLOCKS = re.compile(f"({BLOCK}+)")
+WHITE = "FFFFFFFF"
 
 
 def load_workbook(path: Path) -> Any:
@@ -50,17 +48,15 @@ def _cell_text(value: Any) -> str | None:
 NOTE_SHEET = "Wyłączenie jawności"
 
 
-def _shade_cell(cell: Any, value: str) -> None:
-    """Zacienienie komórki: cała (czarne wypełnienie) albo fragmenty „█” (czarna czcionka)."""
-    if not value.strip(BLOCK + " \r\n\t"):
-        cell.fill = PatternFill(fill_type="solid", start_color=BLACK, end_color=BLACK)
-        font = copy.copy(cell.font)
-        font.color = BLACK
-        cell.font = font
-        return
-    black = InlineFont(color=BLACK)
-    parts = [p for p in _BLOCKS.split(value) if p]
-    cell.value = CellRichText(*(TextBlock(black, p) if p[0] == BLOCK else p for p in parts))
+def _shade_cell(cell: Any, marked: str) -> None:
+    """Zacienienie komórki: maska ze spacji niełamiących i czarne wypełnienie.
+
+    Czcionka czarna, gdy zakryta jest cała komórka; biała, gdy zostaje inny tekst."""
+    cell.value = unmark(marked)
+    cell.fill = PatternFill(fill_type="solid", start_color=BLACK, end_color=BLACK)
+    font = copy.copy(cell.font)
+    font.color = WHITE if marked.strip(MARK + " \r\n\t") else BLACK
+    cell.font = font
 
 
 def clear_metadata(wb: Any) -> None:
@@ -146,10 +142,12 @@ class XlsxHandler(DocumentHandler):
             new = replacements.get(seg.id)
             if new is None or new == seg.text:
                 continue
+            if kind == "cell" and blackout and MARK in new:
+                _shade_cell(obj, new)
+                continue
+            new = unmark(new)  # komentarze i nazwy arkuszy: same spacje niełamiące
             if kind == "cell":
                 obj.value = new
-                if blackout and BLOCK in new:
-                    _shade_cell(obj, new)
             elif kind == "comment":
                 obj.comment = Comment(new, "Anonimizator")
             else:

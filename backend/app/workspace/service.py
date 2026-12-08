@@ -464,8 +464,8 @@ class Workspace:
         """analyzer: kontrola warstwy OCR dodanej do stron skanu bez redakcji.
 
         options: sposób anonimizacji. „Czarne zacienienie” zastępuje zaznaczone wykrycia
-        znakami „█” zamiast operatorów profilu (poza typami z operatorem „keep”); mapowanie
-        zacienionych wartości zostaje w stanie pliku roboczego.
+        spacjami niełamiącymi na czarnym tle zamiast operatorów profilu (poza typami
+        z operatorem „keep”); mapowanie zacienionych wartości zostaje w stanie pliku roboczego.
         """
         item = self.get(item_id, owner)
         copy = self.copy_path(item)

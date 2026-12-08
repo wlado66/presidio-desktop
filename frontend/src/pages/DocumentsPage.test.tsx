@@ -333,7 +333,7 @@ test('sposób anonimizacji: wybór czarnego zacienienia jest zapamiętany i wys�
   const labels = await screen.findByRole('radio', { name: /Etykiety/ });
   await waitFor(() => expect(labels).toBeChecked());
   fireEvent.click(screen.getByRole('radio', { name: /Czarne zacienienie/ }));
-  expect(await screen.findByText(/znakami █ na czarnym tle/)).toBeInTheDocument();
+  expect(await screen.findByText(/spacjami na czarnym tle/)).toBeInTheDocument();
   await waitFor(() =>
     expect(lastBody(fetchMock, '/api/preferences/masking')).toEqual({
       style: 'blackout',

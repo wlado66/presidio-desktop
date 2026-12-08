@@ -131,20 +131,21 @@ zapamiętuje go w Twoich ustawieniach.
 
 - **Etykiety** (domyślnie) – dane są zastępowane zgodnie z profilem, np. etykietą typu `<PERSON>`,
   maską albo szyfrogramem.
-- **Czarne zacienienie** – dane są zastępowane znakami „█” na czarnym tle, jak przy ręcznym
+- **Czarne zacienienie** – dane są zastępowane spacjami na czarnym tle, jak przy ręcznym
   zaczernieniu na papierze. Oryginalny tekst jest usuwany z pliku:
-  - **DOCX** – znaki „█” z czarnym cieniowaniem i czarną czcionką, także w nagłówkach, stopkach,
+  - **DOCX** – spacje niełamiące z czarnym cieniowaniem i czarną czcionką (Word nie zwija ich
+    i nie łamie na nich wiersza, a wyświetla je każda czcionka), także w nagłówkach, stopkach,
     przypisach i komentarzach; reszta formatowania zostaje,
-  - **XLSX** – komórka zacieniona w całości dostaje czarne wypełnienie; przy fragmencie komórki
-    znaki „█” mają czarną czcionkę,
+  - **XLSX** – zakryte dane zastępują spacje niełamiące, a komórka dostaje czarne wypełnienie;
+    gdy zakryto tylko fragment komórki, pozostały tekst ma białą czcionkę,
   - **PDF tekstowy** – czarne pola redakcji bez etykiety typu; tekst pod nimi jest trwale usuwany,
   - **PDF skan i obrazy** – zamalowanie na czarno (tak samo jak przy etykietach), warstwa OCR
     powstaje z obrazu już po zamalowaniu,
-  - **TXT, CSV, XML** – znaki „█” (bez koloru, bo format go nie ma),
+  - **TXT, CSV, XML** – spacje niełamiące (bez koloru, bo format go nie ma),
   - **paczki z Legislatora** – ten sam tryb dla dokumentów wynikowych.
 
-  Liczbę znaków „█” ustawisz w **Ustawieniach** („Eksport: czarne zacienienie”): taka jak długość
-  oryginału albo zawsze stała (np. 8), żeby nie zdradzać długości ukrytego tekstu. Typy z operatorem
+  Długość zacienienia (liczbę spacji) ustawisz w **Ustawieniach** („Eksport: czarne zacienienie”):
+  taka jak długość oryginału albo zawsze stała (np. 8), żeby nie zdradzać długości ukrytego tekstu. Typy z operatorem
   „Pozostaw” w profilu nie są zacieniane. Zacienienie nie używa szyfrowania, więc nie da się go
   odwrócić kluczem; to, co zakryto, aplikacja zapisuje w pliku roboczym (razem z kopią oryginału),
   dopóki plik roboczy nie zostanie usunięty. Przypis o wyłączeniu jawności działa tak samo w obu

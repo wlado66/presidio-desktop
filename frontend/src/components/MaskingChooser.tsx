@@ -67,7 +67,7 @@ export function MaskingChooser({ value, onChange }: Props) {
               <>
                 {t('masking.blackout')}{' '}
                 <span className={styles.black} aria-hidden>
-                  ████████
+                  {'\u00a0'.repeat(8)}
                 </span>
               </>
             }

@@ -14,7 +14,7 @@ test('eksport: przełącznik „Sposób anonimizacji: Etykiety / Czarne zacienie
   );
   await page.getByRole('radio', { name: /Czarne zacienienie/ }).check();
   expect((await saved).postDataJSON()).toEqual({ style: 'blackout', block_length: null });
-  await expect(page.getByText(/znakami █ na czarnym tle/)).toBeVisible();
+  await expect(page.getByText(/spacjami na czarnym tle/)).toBeVisible();
   // Zrzut ekranu do opisu zmian: E2E_SCREENSHOT=ścieżka.png npm run e2e
   if (process.env.E2E_SCREENSHOT) {
     const area = page.getByText('Sposób anonimizacji').locator('xpath=ancestor::div[3]');
