@@ -6,8 +6,9 @@ fragmentu (w:r) objętego zmianą, a pozostałe fragmenty w tym zakresie są czy
 Śledzone zmiany są akceptowane, a autorzy komentarzy i metadane usuwane, bo też
 zawierają dane osobowe.
 
-Tryb „Czarne zacienienie”: znaki „█” trafiają do osobnych fragmentów (w:r) z czarnym
-cieniowaniem (w:shd fill=000000) i czarną czcionką; reszta tekstu zachowuje formatowanie.
+Tryb „Czarne zacienienie”: maska to spacje niełamiące (U+00A0, są w każdej czcionce, Word ich
+nie zwija ani nie łamie na nich wiersza) w osobnych fragmentach (w:r) z czarnym cieniowaniem
+(w:shd fill=000000) i czarną czcionką; reszta tekstu zachowuje formatowanie.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from docx.shared import Pt
 from lxml import etree
 
 from app.documents.archive_limits import check_office_package
-from app.documents.base import BLOCK, Box, DocumentHandler, Segment, Span
+from app.documents.base import MARK, MASK, Box, DocumentHandler, Segment, Span
 
 _PART_RE = re.compile(r"^/word/(document|header\d*|footer\d*|comments|footnotes|endnotes)\.xml$")
 _PART_LABELS = {
@@ -48,7 +49,7 @@ _RPR_ORDER = (
     "noProof snapToGrid vanish webHidden color spacing w kern position sz szCs highlight u "
     "effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath"
 ).split()
-_BLOCKS = re.compile(f"({BLOCK}+)")
+_MARKS = re.compile(f"({MARK}+)")
 _XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 
 
@@ -244,7 +245,8 @@ def _new_run(template: Any, shaded: bool) -> Any:
 
 
 def _split_run(run: Any) -> list[Any]:
-    """Nowe fragmenty w miejsce `run`: ciągi „█” osobno (zacienione), reszta bez zmian."""
+    """Nowe fragmenty w miejsce `run`: maski osobno (spacje niełamiące, zacienione),
+    reszta bez zmian."""
     pieces: list[tuple[bool, Any]] = []  # (zacieniony, nowy fragment)
 
     def target(shaded: bool) -> Any:
@@ -255,24 +257,26 @@ def _split_run(run: Any) -> list[Any]:
     for child in list(run):
         if child.tag == W_RPR:
             continue
-        if child.tag == W_T and BLOCK in (child.text or ""):
-            for part in _BLOCKS.split(child.text or ""):
+        if child.tag == W_T and MARK in (child.text or ""):
+            for part in _MARKS.split(child.text or ""):
                 if not part:
                     continue
+                masked = part[0] == MARK
                 t = OxmlElement("w:t")
-                t.text = part
+                t.text = MASK * len(part) if masked else part
                 t.set(_XML_SPACE, "preserve")
-                target(part[0] == BLOCK).append(t)
+                target(masked).append(t)
         else:
             target(False).append(child)
     return [new for _, new in pieces]
 
 
 def _shade_blocks(root: Any) -> None:
-    """Dzieli fragmenty (w:r) zawierające „█” tak, by zacienienie miało własny fragment
-    z czarnym cieniowaniem i czcionką. Inne elementy fragmentu zostają w kolejności."""
+    """Dzieli fragmenty (w:r) ze znacznikami maski tak, by zacienienie miało własny fragment
+    ze spacjami niełamiącymi, czarnym cieniowaniem i czcionką. Inne elementy fragmentu
+    zostają w kolejności."""
     for run in list(root.iter(W_R)):
-        if not any(BLOCK in (t.text or "") for t in run.findall(W_T)):
+        if not any(MARK in (t.text or "") for t in run.findall(W_T)):
             continue
         parent = run.getparent()
         index = parent.index(run)

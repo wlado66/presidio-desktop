@@ -27,7 +27,14 @@ from pathlib import Path, PurePosixPath
 
 from app.core.safe_errors import public_message
 from app.documents.archive_limits import ZIP_LIMITS, check_office_package, check_zip
-from app.documents.base import Box, DocumentHandler, Segment, Span, UnsupportedFormatError
+from app.documents.base import (
+    Box,
+    DocumentHandler,
+    Segment,
+    Span,
+    UnsupportedFormatError,
+    unmark,
+)
 
 NOTE_MEMBER = "wylaczenie_jawnosci.txt"
 LEGISLATOR_CONTENT = "Content/LegalAct.dat"
@@ -287,7 +294,7 @@ class ZipHandler(DocumentHandler):
             name = fixed or info.filename.replace("\\", "/")
             new_name = None if fixed else replacements.get(f"{i}/name")
             if new_name is not None:
-                name = _clean_name_text(new_name) + PurePosixPath(name).suffix
+                name = _clean_name_text(unmark(new_name)) + PurePosixPath(name).suffix
             return name
 
         with zipfile.ZipFile(source) as zf:

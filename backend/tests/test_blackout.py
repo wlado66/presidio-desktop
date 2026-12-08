@@ -18,7 +18,7 @@ from openpyxl.comments import Comment
 from test_pdf_images import _spans, make_scan_image, make_scan_pdf, make_text_pdf, needs_ocr
 from tests_helpers import make_contract
 
-from app.documents.base import BLOCK
+from app.documents.base import MARK, MASK
 from app.documents.registry import handler_for
 from app.text.service import Detection
 from app.workspace import masking
@@ -82,6 +82,8 @@ def _package_xml(data: bytes, only: str = "") -> str:
 
 
 SHADE = 'w:fill="000000"'
+NBSP = "\u00a0"  # spacja niełamiąca: maska w eksporcie
+W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
 
 def _shaded(data: bytes) -> bool:
@@ -100,7 +102,7 @@ def test_blackout_same_length_and_fixed_length() -> None:
     new, spans, entries = masking.blackout(text, dets)
     assert len(new) == len(text)
     assert PESEL not in new and "Polna" not in new
-    assert new[:6] == "PESEL " and new[6:17] == BLOCK * 11
+    assert new[:6] == "PESEL " and new[6:17] == MARK * 11  # znacznik, w eksporcie: U+00A0
     assert "\n" in new  # łamanie wiersza zostaje
     assert [(a, b) for a, b, _ in spans] == [(6, 17), (26, len(text))]
     assert entries[1].entity_types == ["LOCATION", "ADDRESS"]
@@ -108,9 +110,9 @@ def test_blackout_same_length_and_fixed_length() -> None:
         assert text[e.start : e.end] == e.value
 
     fixed, _, entries = masking.blackout(text, dets, 8)
-    assert fixed.startswith("PESEL " + BLOCK * 8 + ", adres")
-    assert fixed[entries[0].masked_start : entries[0].masked_end] == BLOCK * 8
-    assert fixed[entries[1].masked_start : entries[1].masked_end] == BLOCK * 8
+    assert fixed.startswith("PESEL " + MARK * 8 + ", adres")
+    assert fixed[entries[0].masked_start : entries[0].masked_end] == MARK * 8
+    assert fixed[entries[1].masked_start : entries[1].masked_end] == MARK * 8
 
 
 def test_masking_preferences(ready_client: TestClient) -> None:
@@ -132,6 +134,9 @@ def make_full_docx(path: Path) -> Path:
     make_contract(path)
     d = docx.Document(str(path))
     d.sections[0].header.paragraphs[0].text = f"Sprawa PESEL {PESEL}"
+    d.sections[0].footer.add_paragraph(f"Kontakt: {EMAIL}")
+    # spacja niełamiąca w oryginale nie jest maską: zostaje bez cieniowania
+    d.add_paragraph(f"Termin: 14{NBSP}dni.")
     para = d.add_paragraph("Uwagi do umowy.")
     d.add_comment(para.runs, text=f"Sprawdź PESEL {PESEL}", author="Jan Kowalski")
     d.core_properties.author = "Jan Kowalski"
@@ -152,19 +157,29 @@ def test_docx_blackout_leaves_no_original_data(ready_client: TestClient, tmp_pat
     for value in values:
         assert value not in xml
     assert "Kowalski" not in xml  # metadane i autor komentarza też usunięte
-    assert BLOCK * len(PESEL) in xml
+    assert "\u2588" not in xml and MARK not in xml  # ani „█”, ani wewnętrzny znacznik
+    assert NBSP * len(PESEL) in xml
     assert _shaded(data) and 'w:color w:val="000000"' in xml
     doc = docx.Document(io.BytesIO(data))
-    shaded = [
-        r
-        for p in doc.paragraphs
-        for r in p.runs
-        if BLOCK in r.text and r._r.find(".//{*}shd") is not None
-    ]
-    assert shaded and all(set(r.text) == {BLOCK} for r in shaded)
-    bold = next(r for r in shaded if r.text == BLOCK * len(PESEL))
+    shaded = [r for p in doc.paragraphs for r in p.runs if r._r.find(".//{*}shd") is not None]
+    # maska: wyłącznie spacje niełamiące z czarnym cieniowaniem (bez „?” i bez czcionki)
+    assert shaded and all(r.text and set(r.text) == {NBSP} for r in shaded)
+    for r in shaded:
+        shd = r._r.find(".//{*}shd")
+        assert shd.get(f"{{{W_NS}}}val") == "clear" and shd.get(f"{{{W_NS}}}fill") == "000000"
+        assert r._r.find(".//{*}rFonts") is None
+    bold = next(r for r in shaded if r.text == NBSP * len(PESEL))
     assert bold.bold  # formatowanie fragmentu zostaje
+    # maski w nagłówku i stopce też zacienione
+    for part in (doc.sections[0].header, doc.sections[0].footer):
+        runs = [r for p in part.paragraphs for r in p.runs]
+        assert any(r._r.find(".//{*}shd") is not None and NBSP in r.text for r in runs)
+    term = next(p for p in doc.paragraphs if p.text.startswith("Termin"))
+    assert term.text == f"Termin: 14{NBSP}dni." and not any(
+        r._r.find(".//{*}shd") is not None for r in term.runs
+    )
     text = "\n".join(p.text for p in doc.paragraphs)
+    assert "?" not in text  # Word nie pokaże „?” w miejscu maski
     assert "Klient: PESEL " in text and OFFICER in doc.paragraphs[-1].text  # przypis UDIP
     assert sha256_of(src) == before  # oryginał nietknięty
 
@@ -196,7 +211,7 @@ def test_docx_labels_mode_unchanged(ready_client: TestClient, tmp_path: Path) ->
     data = ready_client.get(body["download_url"]).content
     xml = _package_xml(data)
     assert PESEL not in xml
-    assert BLOCK not in xml
+    assert MARK not in xml
     assert not _shaded(data)
     full = ready_client.get(f"/api/documents/{item['id']}").json()
     assert full["masking_maps"] == []
@@ -209,7 +224,7 @@ def test_docx_blackout_fixed_length(ready_client: TestClient, tmp_path: Path) ->
     _, data = _export(ready_client, item, masking={"style": "blackout", "block_length": 8})
     doc = docx.Document(io.BytesIO(data))
     text = "\n".join(p.text for p in doc.paragraphs)
-    assert f"PESEL {BLOCK * 8}," in text and PESEL not in text
+    assert f"PESEL {NBSP * 8}," in text and PESEL not in text
 
 
 # --- XLSX ---------------------------------------------------------------------------------
@@ -236,13 +251,17 @@ def test_xlsx_blackout_leaves_no_original_data(ready_client: TestClient, tmp_pat
     assert "Kowalski" not in xml
     out = openpyxl.load_workbook(io.BytesIO(data), rich_text=True)
     ws = out["Lista"]
-    for ref in ("B2", "B3"):  # cała komórka zacieniona: czarne wypełnienie i czcionka
-        assert set(str(ws[ref].value)) == {BLOCK}
+    assert "\u2588" not in xml and MARK not in xml
+    for ref in ("B2", "B3"):  # cała komórka zacieniona: spacje niełamiące na czarnym tle
+        assert set(str(ws[ref].value)) == {MASK}
         assert ws[ref].fill.fill_type == "solid"
         assert ws[ref].fill.start_color.rgb == "FF000000"
         assert ws[ref].font.color.rgb == "FF000000"
-    assert str(ws["B1"].value) == f"Klient PESEL {BLOCK * len(PESEL)}"
-    assert ws["B1"].fill.fill_type is None  # fragment: tylko czarna czcionka znaków █
+    # fragment: maska ze spacji niełamiących, czarne wypełnienie, reszta tekstu biała
+    assert ws["B1"].value == f"Klient PESEL {MASK * len(PESEL)}"
+    assert ws["B1"].fill.fill_type == "solid"
+    assert ws["B1"].fill.start_color.rgb == "FF000000"
+    assert ws["B1"].font.color.rgb == "FFFFFFFF"
     assert ws["A1"].value == "Opis"
 
 
@@ -304,7 +323,8 @@ def test_text_formats_blackout(ready_client: TestClient, tmp_path: Path, ext: st
     item = _analyzed(ready_client, src)
     _, data = _export(ready_client, item)
     text = data.decode("utf-8")
-    assert PESEL not in text and BLOCK * len(PESEL) in text
+    assert PESEL not in text and NBSP * len(PESEL) in text
+    assert "\u2588" not in text and MARK not in text
 
 
 # --- Paczka Legislatora i wsadowo ---------------------------------------------------------

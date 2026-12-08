@@ -320,7 +320,7 @@ export type ExportStyle = 'labels' | 'blackout';
 
 export interface MaskingOptions {
   style: ExportStyle;
-  /** null: tyle znaków █, ile miał oryginał; liczba: zawsze tyle znaków. */
+  /** null: tyle znaków maski, ile miał oryginał; liczba: zawsze tyle znaków. */
   block_length: number | null;
 }
 

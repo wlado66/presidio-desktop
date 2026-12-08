@@ -7,8 +7,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 Span = tuple[int, int, str]  # [początek, koniec) w tekście segmentu + tekst zastępczy
-BLOCK = "█"  # znak zacienienia (tryb „Czarne zacienienie”)
+# Tryb „Czarne zacienienie”: maska w eksporcie to spacje niełamiące (są w każdej czcionce,
+# Word ich nie zwija ani nie łamie na nich wiersza); czarne tło nadaje obsługa formatu.
+MASK = " "
+# Wewnętrzny znacznik zacienienia (obszar prywatny Unicode) w tekście zastępczym, żeby obsługa
+# formatu odróżniła maskę od spacji niełamiących oryginału. Nigdy nie trafia do eksportu.
+MARK = ""
 Box = tuple[float, float, float, float]  # x0, y0, x1, y1 jako ułamki szerokości/wysokości strony
+
+
+def unmark(text: str) -> str:
+    """Znaczniki zacienienia → spacje niełamiące (formaty bez tła dla fragmentu tekstu)."""
+    return text.replace(MARK, MASK)
 
 
 class UnsupportedFormatError(ValueError):
@@ -80,8 +90,9 @@ class DocumentHandler(ABC):
     ) -> dict[str, str]:
         """Zapis, gdy znane są dokładne zakresy wykryć (początek, koniec, tekst zastępczy).
 
-        `blackout`: tryb „Czarne zacienienie” – tekst zastępczy to znaki „█”; formaty
-        z formatowaniem nadają im czarne tło (DOCX, XLSX), PDF zakrywa pola bez etykiet.
+        `blackout`: tryb „Czarne zacienienie” – w tekście zastępczym maskę oznaczają znaki
+        `MARK`; w eksporcie stają się spacjami niełamiącymi (`MASK`), którym formaty
+        z formatowaniem nadają czarne tło (DOCX, XLSX); PDF zakrywa pola bez etykiet.
 
         Formaty z redakcją (PDF, obrazy) zakrywają dokładnie te zakresy oraz ręcznie
         zaznaczone prostokąty `regions` (numer strony → ramki); pozostałe formaty używają
@@ -90,6 +101,8 @@ class DocumentHandler(ABC):
         Zwraca tekst dodany do eksportu przez OCR na fragmentach bez redakcji
         (id segmentu → tekst warstwy), do kontroli wykryć przed wydaniem eksportu.
         """
+        if blackout:
+            replacements = {k: unmark(v) for k, v in replacements.items()}
         self.write(source, target, replacements)
         return {}
 
