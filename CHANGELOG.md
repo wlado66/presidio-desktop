@@ -3,6 +3,21 @@
 Format: każda wersja ma sekcję `## [X.Y.Z] - RRRR-MM-DD`. Treść sekcji staje się opisem wydania
 w GitHub Releases i jest pokazywana w aplikacji w komunikacie o aktualizacji.
 
+## [1.3.1] - 2026-12-08
+
+Poprawka czarnego zacienienia w dokumentach Word i Excel.
+
+- **Czarne zacienienie bez „?” w Wordzie**: zakryte dane są zastępowane spacjami niełamiącymi
+  na czarnym tle zamiast znaków „█”, których brakowało w czcionce wielu dokumentów (Word pokazywał
+  w ich miejscu „?” w ramce). Spacje niełamiące wyświetla każda czcionka, a Word nie zwija ich
+  i nie łamie na nich wiersza, więc zaczernienie zachowuje długość.
+  - **DOCX**: czarne cieniowanie i czarna czcionka, czcionka dokumentu bez zmian; spacje
+    niełamiące, które były w oryginale, zostają bez zaczernienia.
+  - **Excel**: komórka z zakrytymi danymi dostaje czarne wypełnienie; gdy zakryto tylko fragment
+    komórki, pozostały tekst ma białą czcionkę.
+  - **TXT, CSV, XML**: spacje niełamiące (format nie ma koloru).
+  - **PDF i obrazy** bez zmian (czarne prostokąty).
+
 ## [1.3.0] - 2026-12-07
 
 Nowy sposób anonimizacji przy eksporcie: czarne zacienienie.
